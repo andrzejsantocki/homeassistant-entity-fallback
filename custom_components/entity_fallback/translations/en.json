@@ -1,0 +1,79 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Entity Fallback",
+        "menu_options": {
+          "tts": "Text-to-speech chain",
+          "stt": "Speech-to-text chain"
+        },
+        "description": "What kind of entities is the chain made of?"
+      },
+      "tts": {
+        "title": "Text-to-speech chain",
+        "data": {
+          "name": "Name",
+          "engines": "Engines, in order of preference",
+          "timeout": "Timeout",
+          "cooldown": "Cooldown",
+          "overrides": "Per-engine overrides"
+        },
+        "data_description": {
+          "engines": "The first one is the primary. The others are tried in order when it fails.",
+          "timeout": "Seconds an engine may stay silent once it has its input before the next one is tried.",
+          "cooldown": "Seconds a failed engine is skipped before it is tried again.",
+          "overrides": "Optional, keyed by engine entity_id. Each may set language, options (for example voice) and timeout."
+        }
+      },
+      "stt": {
+        "title": "Speech-to-text chain",
+        "data": {
+          "name": "Name",
+          "engines": "Engines, in order of preference",
+          "timeout": "Timeout",
+          "cooldown": "Cooldown",
+          "overrides": "Per-engine overrides"
+        },
+        "data_description": {
+          "engines": "The first one is the primary. The others are tried in order when it fails.",
+          "timeout": "Seconds an engine may stay silent once it has its input before the next one is tried.",
+          "cooldown": "Seconds a failed engine is skipped before it is tried again.",
+          "overrides": "Optional, keyed by engine entity_id. Each may set language, options (for example voice) and timeout."
+        }
+      }
+    },
+    "error": {
+      "no_engines": "Pick at least one engine.",
+      "duplicate_engines": "An engine can only be in the chain once.",
+      "nested_fallback": "An Entity Fallback entity cannot be part of a chain.",
+      "invalid_overrides": "Overrides must map an engine entity_id to language, options and/or timeout.",
+      "unknown_override": "Overrides name an engine that is not in the chain."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Fallback chain",
+        "data": {
+          "engines": "Engines, in order of preference",
+          "timeout": "Timeout",
+          "cooldown": "Cooldown",
+          "overrides": "Per-engine overrides"
+        },
+        "data_description": {
+          "engines": "The first one is the primary. The others are tried in order when it fails.",
+          "timeout": "Seconds an engine may stay silent once it has its input before the next one is tried.",
+          "cooldown": "Seconds a failed engine is skipped before it is tried again.",
+          "overrides": "Optional, keyed by engine entity_id. Each may set language, options (for example voice) and timeout."
+        }
+      }
+    },
+    "error": {
+      "no_engines": "Pick at least one engine.",
+      "duplicate_engines": "An engine can only be in the chain once.",
+      "nested_fallback": "An Entity Fallback entity cannot be part of a chain.",
+      "invalid_overrides": "Overrides must map an engine entity_id to language, options and/or timeout.",
+      "unknown_override": "Overrides name an engine that is not in the chain."
+    }
+  }
+}
