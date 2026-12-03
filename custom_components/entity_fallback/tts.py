@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncGenerator, Mapping
+import contextlib
 import hashlib
 import logging
 import os
+from collections.abc import AsyncGenerator, Mapping
 from typing import Any
 
 from homeassistant.components import tts
@@ -16,12 +17,16 @@ from homeassistant.components.tts import (
     TTSAudioResponse,
     Voice,
 )
+from homeassistant.components.tts.const import DATA_COMPONENT, DATA_TTS_MANAGER
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import ExtraStoredData
 from homeassistant.util import language as language_util
+from homeassistant.util.hass_dict import HassKey
 
 from .chain import (
     Chain,
@@ -31,6 +36,7 @@ from .chain import (
     describe,
     run_with_idle_timeout,
 )
+from .const import DOMAIN, ISSUE_TRACKER
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -50,6 +56,10 @@ _DELIVERY_OPTIONS = {
 # its file cache before giving up on removing it.
 _EVICT_ATTEMPTS = 20
 _EVICT_INTERVAL = 0.5
+
+# Set once the TTS cache turns out not to be laid out the way this code
+# expects, so the problem is reported once and not on every fallback.
+_CACHE_UNSUPPORTED: HassKey[bool] = HassKey(f"{DOMAIN}_tts_cache_unsupported")
 
 
 async def async_setup_entry(
@@ -110,7 +120,7 @@ class FallbackTextToSpeech(TextToSpeechEntity):
     def _engine(self, entity_id: str | None) -> TextToSpeechEntity | None:
         if entity_id is None:
             return None
-        return self.hass.data[tts.DATA_COMPONENT].get_entity(entity_id)
+        return self.hass.data[DATA_COMPONENT].get_entity(entity_id)
 
     def _primary_facts(self) -> dict[str, Any] | None:
         """Return the primary's languages and options, live or remembered.
@@ -140,14 +150,14 @@ class FallbackTextToSpeech(TextToSpeechEntity):
     def supported_languages(self) -> list[str]:
         """Return the primary engine's languages."""
         if facts := self._primary_facts():
-            return facts["languages"]
+            return list(facts["languages"])
         return [self.default_language]
 
     @property
     def default_language(self) -> str:
         """Return the primary engine's default language."""
         if facts := self._primary_facts():
-            return facts["default_language"]
+            return str(facts["default_language"])
         if self._chain.engines and (language := self._chain.engines[0].language):
             return language
         return self.hass.config.language
@@ -223,9 +233,7 @@ class FallbackTextToSpeech(TextToSpeechEntity):
         options.update(engine.options)
         if self._chain.is_primary(engine):
             supported = entity.supported_options or []
-            options.update(
-                {k: v for k, v in request.options.items() if k in supported}
-            )
+            options.update({k: v for k, v in request.options.items() if k in supported})
 
         async def first_audio() -> tuple[str, bytes, AsyncGenerator[bytes] | None]:
             if not entity.async_supports_streaming_input():
@@ -255,7 +263,7 @@ class FallbackTextToSpeech(TextToSpeechEntity):
             )
         except EngineFailed:
             raise
-        except Exception as err:  # noqa: BLE001 - any engine error means failover
+        except Exception as err:
             raise EngineFailed(describe(err)) from err
 
     @staticmethod
@@ -308,8 +316,18 @@ class FallbackTextToSpeech(TextToSpeechEntity):
         phrase rendered by a fallback would otherwise keep its voice after the
         primary is back.
         """
+        if self.hass.data.get(_CACHE_UNSUPPORTED):
+            return
         try:
-            manager = self.hass.data[tts.DATA_TTS_MANAGER]
+            manager = self.hass.data[DATA_TTS_MANAGER]
+            mem_cache, file_cache = manager.mem_cache, manager.file_cache
+            cache_dir = manager.cache_dir
+            if not (
+                isinstance(mem_cache, dict)
+                and isinstance(file_cache, dict)
+                and isinstance(cache_dir, str)
+            ):
+                raise TypeError("the TTS cache is not laid out as expected")
             prefix = f"{hashlib.sha1(message.encode()).hexdigest()}_"
             suffix = f"_{self.entity_id}"
 
@@ -320,28 +338,40 @@ class FallbackTextToSpeech(TextToSpeechEntity):
                     if key.startswith(prefix) and key.endswith(suffix)
                 ]
 
-            for key in keys(manager.mem_cache):
-                manager.mem_cache.pop(key, None)
+            for key in keys(mem_cache):
+                mem_cache.pop(key, None)
 
             # The file is written once the audio has been fully generated,
             # which is shortly after this runs.
             for _ in range(_EVICT_ATTEMPTS):
-                if found := keys(manager.file_cache):
+                if found := keys(file_cache):
                     for key in found:
-                        filename = manager.file_cache.pop(key)
-                        path = os.path.join(manager.cache_dir, filename)
+                        filename = file_cache.pop(key)
+                        path = os.path.join(cache_dir, filename)
                         await self.hass.async_add_executor_job(_remove, path)
                     return
                 await asyncio.sleep(_EVICT_INTERVAL)
         except Exception:
+            # Failover itself is not affected: the only loss is that a phrase
+            # spoken by a fallback keeps that voice while it stays cached.
+            self.hass.data[_CACHE_UNSUPPORTED] = True
             _LOGGER.exception(
-                "Could not remove the fallback audio of %s from the TTS cache",
+                "Could not remove the fallback audio of %s from the TTS cache; "
+                "not trying again until Home Assistant restarts",
                 self.entity_id,
+            )
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                "tts_cache_unsupported",
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                learn_more_url=ISSUE_TRACKER,
+                translation_key="tts_cache_unsupported",
+                translation_placeholders={"version": HA_VERSION},
             )
 
 
 def _remove(path: str) -> None:
-    try:
+    with contextlib.suppress(FileNotFoundError):
         os.remove(path)
-    except FileNotFoundError:
-        pass

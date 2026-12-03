@@ -20,3 +20,26 @@ package = false
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+
+[dependency-groups]
+dev = ["ruff>=0.8", "mypy>=1.13"]
+
+[tool.ruff]
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "ASYNC", "BLE", "C4", "RET", "PT"]
+# Line length is left to the formatter.
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["custom_components"]
+
+[tool.ruff.lint.per-file-ignores]
+# Fake engines set Home Assistant's class attributes; fixtures are named for use.
+"tests/*" = ["RUF012", "PT019"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+files = ["custom_components"]

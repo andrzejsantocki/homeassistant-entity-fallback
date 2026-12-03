@@ -13,6 +13,8 @@ from homeassistant.components.tts import TTSAudioRequest, TTSAudioResponse
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -30,7 +32,9 @@ def _custom(enable_custom_integrations):
 @pytest.fixture(autouse=True)
 def _tts_cache_dir(hass: HomeAssistant, tmp_path, monkeypatch):
     """Keep the TTS file cache out of the shared test config dir."""
-    monkeypatch.setattr(tts, "_init_tts_cache_dir", lambda hass, cache_dir: str(tmp_path))
+    monkeypatch.setattr(
+        tts, "_init_tts_cache_dir", lambda hass, cache_dir: str(tmp_path)
+    )
     return tmp_path
 
 
@@ -41,7 +45,9 @@ class FakeTTS(tts.TextToSpeechEntity):
     _attr_default_language = "es_ES"
     _attr_supported_options = [tts.ATTR_VOICE, tts.ATTR_PREFERRED_FORMAT]
 
-    def __init__(self, name: str, mode: str = "ok", languages: list[str] | None = None) -> None:
+    def __init__(
+        self, name: str, mode: str = "ok", languages: list[str] | None = None
+    ) -> None:
         self._attr_name = name
         self.mode = mode
         self.calls: list[tuple[str, str, dict]] = []
@@ -63,7 +69,9 @@ class FakeTTS(tts.TextToSpeechEntity):
 class FakeStreamingTTS(FakeTTS):
     """A TTS engine that takes its text as a stream."""
 
-    async def async_stream_tts_audio(self, request: TTSAudioRequest) -> TTSAudioResponse:
+    async def async_stream_tts_audio(
+        self, request: TTSAudioRequest
+    ) -> TTSAudioResponse:
         self.calls.append(("<stream>", request.language, request.options))
         if self.mode == "fail":
             raise HomeAssistantError("boom")
@@ -88,7 +96,13 @@ class FakeSTT(stt.SpeechToTextEntity):
     supported_sample_rates = [stt.AudioSampleRates.SAMPLERATE_16000]
     supported_channels = [stt.AudioChannels.CHANNEL_MONO]
 
-    def __init__(self, name: str, mode: str = "ok", languages: list[str] | None = None, text: str | None = None) -> None:
+    def __init__(
+        self,
+        name: str,
+        mode: str = "ok",
+        languages: list[str] | None = None,
+        text: str | None = None,
+    ) -> None:
         self._attr_name = name
         self.mode = mode
         self._languages = languages or ["es"]
@@ -114,7 +128,9 @@ class FakeSTT(stt.SpeechToTextEntity):
         return stt.SpeechResult(text, stt.SpeechResultState.SUCCESS)
 
 
-async def _setup(hass: HomeAssistant, kind: str, engines: list, **options) -> MockConfigEntry:
+async def _setup(
+    hass: HomeAssistant, kind: str, engines: list, **options
+) -> MockConfigEntry:
     """Add fake engines and a chain over them, in the order given."""
     assert await async_setup_component(hass, kind, {})
     component = hass.data[tts.DATA_COMPONENT if kind == "tts" else stt.DATA_COMPONENT]
@@ -131,10 +147,15 @@ async def _setup(hass: HomeAssistant, kind: str, engines: list, **options) -> Mo
     return entry
 
 
-async def _speak(hass: HomeAssistant, message, *, language=None, options=None, cache=False) -> bytes:
+async def _speak(
+    hass: HomeAssistant, message, *, language=None, options=None, cache=False
+) -> bytes:
     """Fetch audio the way a speaker does: create the stream, then read it."""
     stream = hass.data[tts.DATA_TTS_MANAGER].async_create_result_stream(
-        "tts.tts_voice_fallback", use_file_cache=cache, language=language, options=options
+        "tts.tts_voice_fallback",
+        use_file_cache=cache,
+        language=language,
+        options=options,
     )
     if isinstance(message, str):
         stream.async_set_message(message)
@@ -160,9 +181,13 @@ async def _audio(*chunks: bytes, gap: float = 0) -> AsyncGenerator[bytes]:
         await asyncio.sleep(gap)
 
 
-async def _listen(hass: HomeAssistant, *chunks: bytes, language: str = "es", gap: float = 0) -> stt.SpeechResult:
+async def _listen(
+    hass: HomeAssistant, *chunks: bytes, language: str = "es", gap: float = 0
+) -> stt.SpeechResult:
     entity = stt.async_get_speech_to_text_entity(hass, "stt.stt_voice_fallback")
-    return await entity.internal_async_process_audio_stream(_metadata(language), _audio(*chunks, gap=gap))
+    return await entity.internal_async_process_audio_stream(
+        _metadata(language), _audio(*chunks, gap=gap)
+    )
 
 
 def _problem(hass: HomeAssistant, kind: str) -> str:
@@ -189,7 +214,9 @@ async def test_tts_healthy_primary_serves(hass: HomeAssistant) -> None:
 
 
 @pytest.mark.parametrize("mode", ["fail", "empty", "hang"])
-async def test_tts_falls_back_when_primary_gives_no_audio(hass: HomeAssistant, mode: str) -> None:
+async def test_tts_falls_back_when_primary_gives_no_audio(
+    hass: HomeAssistant, mode: str
+) -> None:
     primary, backup = FakeTTS("primary", mode), FakeTTS("backup")
     await _setup(hass, "tts", [primary, backup])
 
@@ -203,9 +230,14 @@ async def test_tts_falls_back_when_primary_gives_no_audio(hass: HomeAssistant, m
     assert served.attributes["engines"][0]["error"]
 
 
-async def test_tts_fallback_gets_its_own_language_and_options(hass: HomeAssistant) -> None:
+async def test_tts_fallback_gets_its_own_language_and_options(
+    hass: HomeAssistant,
+) -> None:
     """The primary's voice means nothing to another engine."""
-    primary, backup = FakeTTS("primary", "fail"), FakeTTS("backup", languages=["es", "en"])
+    primary, backup = (
+        FakeTTS("primary", "fail"),
+        FakeTTS("backup", languages=["es", "en"]),
+    )
     await _setup(
         hass,
         "tts",
@@ -218,8 +250,13 @@ async def test_tts_fallback_gets_its_own_language_and_options(hass: HomeAssistan
     assert backup.calls == [("hola", "es", {"voice": "google"})]
 
 
-async def test_tts_fallback_language_is_matched_without_override(hass: HomeAssistant) -> None:
-    primary, backup = FakeTTS("primary", "fail"), FakeTTS("backup", languages=["en", "es"])
+async def test_tts_fallback_language_is_matched_without_override(
+    hass: HomeAssistant,
+) -> None:
+    primary, backup = (
+        FakeTTS("primary", "fail"),
+        FakeTTS("backup", languages=["en", "es"]),
+    )
     await _setup(hass, "tts", [primary, backup])
 
     await _speak(hass, "hola", language="es_ES")
@@ -227,7 +264,9 @@ async def test_tts_fallback_language_is_matched_without_override(hass: HomeAssis
     assert backup.calls[0][1] == "es"
 
 
-async def test_tts_breaker_skips_failed_primary_then_retries(hass: HomeAssistant) -> None:
+async def test_tts_breaker_skips_failed_primary_then_retries(
+    hass: HomeAssistant,
+) -> None:
     primary, backup = FakeTTS("primary", "hang"), FakeTTS("backup")
     entry = await _setup(hass, "tts", [primary, backup], cooldown=300)
 
@@ -244,7 +283,9 @@ async def test_tts_breaker_skips_failed_primary_then_retries(hass: HomeAssistant
     assert _served_by(hass, "tts").state == "tts.primary"
 
 
-async def test_sensors_show_the_end_of_a_skip_without_a_request(hass: HomeAssistant) -> None:
+async def test_sensors_show_the_end_of_a_skip_without_a_request(
+    hass: HomeAssistant,
+) -> None:
     """The served-by sensor must not keep saying "skipped" after the cooldown."""
     primary, backup = FakeTTS("primary", "fail"), FakeTTS("backup")
     await _setup(hass, "tts", [primary, backup], cooldown=0.2)
@@ -295,7 +336,9 @@ async def test_tts_missing_engine_falls_back(hass: HomeAssistant) -> None:
     assert await _speak(hass, "hola", language="es_ES") == b"backup:hola"
 
 
-async def test_tts_keeps_primary_languages_when_its_entity_is_gone(hass: HomeAssistant) -> None:
+async def test_tts_keeps_primary_languages_when_its_entity_is_gone(
+    hass: HomeAssistant,
+) -> None:
     """Callers keep sending the primary's language codes (server off at startup)."""
     primary = FakeTTS("primary", languages=["es-ES"])
     backup = FakeTTS("backup", languages=["en_US", "es_ES"])
@@ -303,7 +346,10 @@ async def test_tts_keeps_primary_languages_when_its_entity_is_gone(hass: HomeAss
     assert await _speak(hass, "uno", language="es-ES") == b"primary:uno"
 
     await primary.async_remove()
-    assert await _speak(hass, "dos", language="es-ES", options={"voice": "monica"}) == b"backup:dos"
+    assert (
+        await _speak(hass, "dos", language="es-ES", options={"voice": "monica"})
+        == b"backup:dos"
+    )
     assert backup.calls == [("dos", "es_ES", {})]
 
     # The same after the chain itself restarts without the primary.
@@ -312,7 +358,9 @@ async def test_tts_keeps_primary_languages_when_its_entity_is_gone(hass: HomeAss
     assert await _speak(hass, "tres", language="es-ES") == b"backup:tres"
 
 
-async def test_tts_streamed_text_is_replayed_to_the_fallback(hass: HomeAssistant) -> None:
+async def test_tts_streamed_text_is_replayed_to_the_fallback(
+    hass: HomeAssistant,
+) -> None:
     """An LLM answer arrives as a stream that can only be read once."""
     primary, backup = FakeStreamingTTS("primary", "hang"), FakeStreamingTTS("backup")
     await _setup(hass, "tts", [primary, backup])
@@ -325,7 +373,9 @@ async def test_tts_streamed_text_is_replayed_to_the_fallback(hass: HomeAssistant
     assert await _speak(hass, answer()) == b"backup:uno|backup:dos|backup:tres|"
 
 
-async def test_tts_slow_text_is_not_held_against_the_engine(hass: HomeAssistant) -> None:
+async def test_tts_slow_text_is_not_held_against_the_engine(
+    hass: HomeAssistant,
+) -> None:
     """The timeout counts from the last text given (here an LLM slow to start)."""
     primary, backup = FakeStreamingTTS("primary"), FakeStreamingTTS("backup")
     await _setup(hass, "tts", [primary, backup], timeout=0.2)
@@ -340,7 +390,10 @@ async def test_tts_slow_text_is_not_held_against_the_engine(hass: HomeAssistant)
 
 async def test_tts_mid_stream_failure_is_not_retried(hass: HomeAssistant) -> None:
     """Part of the answer was already heard; a second voice must not restart it."""
-    primary, backup = FakeStreamingTTS("primary", "midstream"), FakeStreamingTTS("backup")
+    primary, backup = (
+        FakeStreamingTTS("primary", "midstream"),
+        FakeStreamingTTS("backup"),
+    )
     await _setup(hass, "tts", [primary, backup])
 
     async def answer() -> AsyncGenerator[str]:
@@ -353,7 +406,9 @@ async def test_tts_mid_stream_failure_is_not_retried(hass: HomeAssistant) -> Non
     assert _problem(hass, "tts") == "on"
 
 
-async def test_tts_fallback_audio_is_not_kept_in_the_cache(hass: HomeAssistant, _tts_cache_dir) -> None:
+async def test_tts_fallback_audio_is_not_kept_in_the_cache(
+    hass: HomeAssistant, _tts_cache_dir
+) -> None:
     """Otherwise the phrase keeps the fallback's voice after the primary is back."""
     primary, backup = FakeTTS("primary", "fail"), FakeTTS("backup")
     entry = await _setup(hass, "tts", [primary, backup])
@@ -362,7 +417,9 @@ async def test_tts_fallback_audio_is_not_kept_in_the_cache(hass: HomeAssistant, 
     for _ in range(100):
         await asyncio.sleep(0.05)
         await hass.async_block_till_done()
-        if not hass.data[tts.DATA_TTS_MANAGER].file_cache and not list(_tts_cache_dir.iterdir()):
+        if not hass.data[tts.DATA_TTS_MANAGER].file_cache and not list(
+            _tts_cache_dir.iterdir()
+        ):
             break
     assert hass.data[tts.DATA_TTS_MANAGER].file_cache == {}
     assert list(_tts_cache_dir.iterdir()) == []
@@ -414,7 +471,9 @@ async def test_stt_healthy_primary_serves(hass: HomeAssistant) -> None:
 
 
 @pytest.mark.parametrize("mode", ["fail", "error", "hang", "fail_early"])
-async def test_stt_fallback_hears_the_whole_audio(hass: HomeAssistant, mode: str) -> None:
+async def test_stt_fallback_hears_the_whole_audio(
+    hass: HomeAssistant, mode: str
+) -> None:
     primary, backup = FakeSTT("primary", mode), FakeSTT("backup")
     await _setup(hass, "stt", [primary, backup])
 
@@ -437,7 +496,9 @@ async def test_stt_silence_is_not_a_failure(hass: HomeAssistant) -> None:
     assert _problem(hass, "stt") == "off"
 
 
-async def test_stt_long_speech_is_not_held_against_the_engine(hass: HomeAssistant) -> None:
+async def test_stt_long_speech_is_not_held_against_the_engine(
+    hass: HomeAssistant,
+) -> None:
     """The timeout counts from the end of the audio."""
     primary, backup = FakeSTT("primary"), FakeSTT("backup")
     await _setup(hass, "stt", [primary, backup], timeout=0.2)
@@ -448,7 +509,10 @@ async def test_stt_long_speech_is_not_held_against_the_engine(hass: HomeAssistan
 
 
 async def test_stt_fallback_language_is_matched(hass: HomeAssistant) -> None:
-    primary, backup = FakeSTT("primary", "fail"), FakeSTT("backup", languages=["en-US", "es-ES"])
+    primary, backup = (
+        FakeSTT("primary", "fail"),
+        FakeSTT("backup", languages=["en-US", "es-ES"]),
+    )
     await _setup(hass, "stt", [primary, backup])
 
     await _listen(hass, b"ab")
@@ -456,8 +520,13 @@ async def test_stt_fallback_language_is_matched(hass: HomeAssistant) -> None:
     assert backup.heard == [("es-ES", b"ab")]
 
 
-async def test_stt_keeps_primary_languages_when_its_entity_is_gone(hass: HomeAssistant) -> None:
-    primary, backup = FakeSTT("primary", languages=["es-ES"]), FakeSTT("backup", languages=["es"])
+async def test_stt_keeps_primary_languages_when_its_entity_is_gone(
+    hass: HomeAssistant,
+) -> None:
+    primary, backup = (
+        FakeSTT("primary", languages=["es-ES"]),
+        FakeSTT("backup", languages=["es"]),
+    )
     entry = await _setup(hass, "stt", [primary, backup])
     entity = stt.async_get_speech_to_text_entity(hass, "stt.stt_voice_fallback")
     assert entity.supported_languages == ["es-ES"]
@@ -501,13 +570,31 @@ def test_every_kind_is_complete() -> None:
     from custom_components.entity_fallback.const import KINDS
 
     folder = Path(__file__).resolve().parent.parent / "custom_components" / DOMAIN
-    steps = json.loads((folder / "translations" / "en.json").read_text())["config"]["step"]
+    steps = json.loads((folder / "translations" / "en.json").read_text())["config"][
+        "step"
+    ]
     for kind in KINDS:
         assert kind in steps, f"no step for {kind}"
         assert kind in steps["user"]["menu_options"], f"no menu entry for {kind}"
     for kind in KINDS:
         assert hasattr(EntityFallbackConfigFlow, f"async_step_{kind}")
-        assert hasattr(importlib.import_module(f"custom_components.{DOMAIN}.{kind}"), "async_setup_entry")
+        assert hasattr(
+            importlib.import_module(f"custom_components.{DOMAIN}.{kind}"),
+            "async_setup_entry",
+        )
+
+
+_CHAIN = {"timeout": 4, "cooldown": 60, "per_engine": False}
+
+
+async def _start_flow(hass: HomeAssistant, kind: str = "tts") -> dict:
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    assert result["type"] is FlowResultType.MENU
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": kind}
+    )
 
 
 async def test_flow_creates_a_chain_and_options_reorder_it(hass: HomeAssistant) -> None:
@@ -515,61 +602,274 @@ async def test_flow_creates_a_chain_and_options_reorder_it(hass: HomeAssistant) 
     assert await async_setup_component(hass, "tts", {})
     await hass.data[tts.DATA_COMPONENT].async_add_entities([primary, backup])
 
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
-    assert result["type"] is FlowResultType.MENU
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "tts"})
+    result = await _start_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {
+            **_CHAIN,
             "name": "TTS voice fallback",
             "engines": ["tts.primary", "tts.backup"],
-            "timeout": 4,
-            "cooldown": 60,
-            "overrides": {"tts.backup": {"language": "es_ES"}},
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["options"]["overrides"] == {}
     await hass.async_block_till_done()
     assert await _speak(hass, "hola") == b"primary:hola"
 
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"],
-        {"engines": ["tts.backup", "tts.primary"], "timeout": 4, "cooldown": 60, "overrides": {}},
+        result["flow_id"], {**_CHAIN, "engines": ["tts.backup", "tts.primary"]}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     assert await _speak(hass, "adios") == b"backup:adios"
 
 
-@pytest.mark.parametrize(
-    ("engines", "overrides", "field", "error"),
-    [
-        ([], {}, "engines", "no_engines"),
-        (["tts.primary", "tts.primary"], {}, "engines", "duplicate_engines"),
-        (["tts.primary"], {"tts.other": {"language": "es"}}, "overrides", "unknown_override"),
-        (["tts.primary"], {"tts.primary": {"voice": "x"}}, "overrides", "invalid_overrides"),
-    ],
-)
-async def test_flow_rejects_bad_chains(hass: HomeAssistant, engines, overrides, field, error) -> None:
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "tts"})
+async def test_flow_asks_for_each_engine_when_told_to(hass: HomeAssistant) -> None:
+    primary, backup = FakeTTS("primary"), FakeTTS("backup", languages=["es", "en"])
+    assert await async_setup_component(hass, "tts", {})
+    await hass.data[tts.DATA_COMPONENT].async_add_entities([primary, backup])
+
+    result = await _start_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {"name": "x", "engines": engines, "timeout": 4, "cooldown": 60, "overrides": overrides},
+        {
+            **_CHAIN,
+            "per_engine": True,
+            "name": "TTS voice fallback",
+            "engines": ["tts.primary", "tts.backup"],
+        },
     )
     assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {field: error}
+    assert result["step_id"] == "engine"
+    assert result["description_placeholders"] == {
+        "engine": "primary",
+        "entity_id": "tts.primary",
+        "position": "1",
+        "total": "2",
+    }
+    # Nothing set for the primary: it gets no override at all.
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "engine"
+    assert result["description_placeholders"]["entity_id"] == "tts.backup"
+    # The engine's own languages are offered.
+    language = result["data_schema"].schema["language"]
+    assert [o["value"] for o in language.config["options"]] == ["en", "es"]
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "language": "es",
+            "voice": "lucia",
+            "timeout": 9,
+            "other_options": {"speed": 2},
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["options"]["overrides"] == {
+        "tts.backup": {
+            "language": "es",
+            "options": {"speed": 2, "voice": "lucia"},
+            "timeout": 9.0,
+        }
+    }
+
+
+async def test_options_keep_engine_settings_and_show_them(hass: HomeAssistant) -> None:
+    overrides = {
+        "tts.backup": {"language": "en_US", "options": {"voice": "amy", "speed": 2}},
+        "tts.spare": {"timeout": 3},
+    }
+    entry = await _setup(
+        hass,
+        "tts",
+        [FakeTTS("primary"), FakeTTS("backup"), FakeTTS("spare")],
+        overrides=overrides,
+    )
+
+    # Without the per-engine forms, settings stay; those of a removed engine go.
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**_CHAIN, "engines": ["tts.primary", "tts.backup"]}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert entry.options["overrides"] == {"tts.backup": overrides["tts.backup"]}
+
+    # With them, each form opens on what the engine has, and emptying it clears it.
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {**_CHAIN, "per_engine": True, "engines": ["tts.primary", "tts.backup"]},
+    )
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    shown = {
+        str(key): key.description["suggested_value"]
+        for key in result["data_schema"].schema
+        if key.description
+    }
+    assert shown == {"language": "en_US", "voice": "amy", "other_options": {"speed": 2}}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"other_options": "not a mapping"}
+    )
+    assert result["errors"] == {"other_options": "invalid_options"}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert entry.options["overrides"] == {}
+
+
+async def test_stt_engine_form_has_no_voice(hass: HomeAssistant) -> None:
+    assert await async_setup_component(hass, "stt", {})
+    await hass.data[stt.DATA_COMPONENT].async_add_entities([FakeSTT("primary")])
+
+    result = await _start_flow(hass, "stt")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {**_CHAIN, "per_engine": True, "name": "x", "engines": ["stt.primary"]},
+    )
+    assert [str(key) for key in result["data_schema"].schema] == ["language", "timeout"]
+
+
+@pytest.mark.parametrize(
+    ("engines", "error"),
+    [([], "no_engines"), (["tts.primary", "tts.primary"], "duplicate_engines")],
+)
+async def test_flow_rejects_bad_chains(hass: HomeAssistant, engines, error) -> None:
+    result = await _start_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**_CHAIN, "name": "x", "engines": engines}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"engines": error}
 
 
 async def test_flow_rejects_a_chain_inside_a_chain(hass: HomeAssistant) -> None:
     await _setup(hass, "tts", [FakeTTS("primary")])
 
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "tts"})
+    result = await _start_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {"name": "x", "engines": ["tts.tts_voice_fallback"], "timeout": 4, "cooldown": 60},
+        {**_CHAIN, "name": "x", "engines": ["tts.tts_voice_fallback"]},
     )
     assert result["errors"] == {"engines": "nested_fallback"}
+
+
+def test_translations_cover_the_same_strings() -> None:
+    import json
+
+    folder = (
+        Path(__file__).resolve().parent.parent
+        / "custom_components"
+        / DOMAIN
+        / "translations"
+    )
+
+    def keys(node, path=""):
+        if isinstance(node, dict):
+            return {
+                k for name, child in node.items() for k in keys(child, f"{path}.{name}")
+            }
+        return {path}
+
+    english = keys(json.loads((folder / "en.json").read_text()))
+    for other in folder.glob("*.json"):
+        assert keys(json.loads(other.read_text())) == english, other.name
+
+
+# --- Upkeep ----------------------------------------------------------------
+
+
+async def test_renaming_the_chain_renames_its_entities_but_not_their_ids(
+    hass: HomeAssistant,
+) -> None:
+    entry = await _setup(hass, "tts", [FakeTTS("primary")])
+
+    hass.config_entries.async_update_entry(entry, title="Voz de casa")
+    await hass.async_block_till_done()
+
+    assert hass.states.get("tts.tts_voice_fallback").name == "Voz de casa"
+    assert (
+        hass.states.get("sensor.tts_voice_fallback_served_by").name
+        == "Voz de casa served by"
+    )
+    assert await _speak(hass, "hola") == b"primary:hola"
+
+
+async def test_chain_follows_an_engine_whose_entity_id_changes(
+    hass: HomeAssistant,
+) -> None:
+    primary, backup = FakeTTS("primary", "fail"), FakeTTS("backup")
+    backup._attr_unique_id = "backup"
+    entry = await _setup(
+        hass, "tts", [primary, backup], overrides={"tts.backup": {"language": "en_US"}}
+    )
+
+    er.async_get(hass).async_update_entity("tts.backup", new_entity_id="tts.reserva")
+    await hass.async_block_till_done()
+
+    assert entry.options["engines"] == ["tts.primary", "tts.reserva"]
+    assert entry.options["overrides"] == {"tts.reserva": {"language": "en_US"}}
+    assert await _speak(hass, "hola") == b"backup:hola"
+    assert backup.calls[-1][1] == "en_US"
+
+
+async def test_engine_that_no_longer_exists_is_raised_as_a_repair(
+    hass: HomeAssistant,
+) -> None:
+    backup = FakeTTS("backup")
+    backup._attr_unique_id = "backup"
+    entry = await _setup(hass, "tts", [FakeTTS("primary"), backup])
+    issues = ir.async_get(hass)
+    issue_id = f"missing_engines_{entry.entry_id}"
+    assert issues.async_get_issue(DOMAIN, issue_id) is None
+
+    er.async_get(hass).async_remove("tts.backup")
+    await hass.async_block_till_done()
+    issue = issues.async_get_issue(DOMAIN, issue_id)
+    assert issue.translation_placeholders == {
+        "chain": "TTS voice fallback",
+        "engines": "tts.backup",
+    }
+
+    # Taking it out of the chain settles it.
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "engines": ["tts.primary"]}
+    )
+    await hass.async_block_till_done()
+    assert issues.async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_cache_that_cannot_be_cleaned_is_reported_once(
+    hass: HomeAssistant, monkeypatch, caplog
+) -> None:
+    await _setup(hass, "tts", [FakeTTS("primary", "fail"), FakeTTS("backup")])
+    # Not the layout the eviction expects; these requests do not use the files.
+    monkeypatch.setattr(hass.data[tts.DATA_TTS_MANAGER], "cache_dir", None)
+
+    for phrase in ("uno", "dos"):
+        assert await _speak(hass, phrase) == f"backup:{phrase}".encode()
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert (
+        ir.async_get(hass).async_get_issue(DOMAIN, "tts_cache_unsupported") is not None
+    )
+    assert caplog.text.count("Could not remove the fallback audio") == 1
+
+
+async def test_diagnostics_describe_the_chain(hass: HomeAssistant) -> None:
+    from custom_components.entity_fallback.diagnostics import (
+        async_get_config_entry_diagnostics,
+    )
+
+    entry = await _setup(hass, "tts", [FakeTTS("primary", "fail"), FakeTTS("backup")])
+    assert await _speak(hass, "hola") == b"backup:hola"
+
+    data = await async_get_config_entry_diagnostics(hass, entry)
+    assert data["chain"]["problem"] is True
+    assert data["chain"]["served_by"] == "tts.backup"
+    primary, backup = data["engines"]
+    assert primary["skipped"] is True
+    assert primary["failure"]["error"] == "boom"
+    assert backup["exists"] is True
+    assert backup["failure"] is None

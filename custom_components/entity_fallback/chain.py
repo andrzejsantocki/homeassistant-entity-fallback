@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import AsyncGenerator, AsyncIterable, Callable
 from dataclasses import dataclass, field
-import logging
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -245,7 +245,7 @@ async def run_with_idle_timeout[R](
     hass: HomeAssistant,
     coro: Any,
     buffer: ReplayBuffer[Any],
-    timeout: float,
+    timeout: float,  # noqa: ASYNC109 - an idle timeout, not a total one
 ) -> R:
     """Run coro; fail it once `timeout` seconds pass with no new input.
 
@@ -269,7 +269,8 @@ async def run_with_idle_timeout[R](
             if remaining <= 0:
                 raise EngineFailed(f"no result within {timeout:g} s")
             await asyncio.wait({task}, timeout=remaining)
-        return task.result()
+        result: R = task.result()
+        return result
     finally:
         if not task.done():
             task.cancel()

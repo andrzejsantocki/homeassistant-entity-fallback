@@ -5,6 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 DOMAIN = "entity_fallback"
+ISSUE_TRACKER = (
+    "https://github.com/miguelangel-nubla/homeassistant-entity-fallback/issues"
+)
 
 CONF_KIND = "kind"
 CONF_ENGINES = "engines"
@@ -34,6 +37,7 @@ class Kind:
 
 # To support another domain: add its module, an entry here, and its
 # `config.step.<kind>` and `config.step.user.menu_options.<kind>` translations.
+# The per-engine form in config_flow.py offers a voice and options for `tts` only.
 KINDS: dict[str, Kind] = {
     # Since the last text the engine was given.
     "tts": Kind(timeout=5.0),

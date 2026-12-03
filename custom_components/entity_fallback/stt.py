@@ -120,7 +120,7 @@ class FallbackSpeechToText(SpeechToTextEntity):
                 "languages": list(primary.supported_languages),
             }
         if self._languages is not None:
-            return self._languages["languages"]
+            return list(self._languages["languages"])
         if engines := self._engines():
             return engines[0].supported_languages
         return [self.hass.config.language]
@@ -203,7 +203,7 @@ class FallbackSpeechToText(SpeechToTextEntity):
             )
         except EngineFailed:
             raise
-        except Exception as err:  # noqa: BLE001 - any engine error means failover
+        except Exception as err:
             raise EngineFailed(describe(err)) from err
 
         if result.result != SpeechResultState.SUCCESS:

@@ -16,13 +16,13 @@
           "engines": "Engines, in order of preference",
           "timeout": "Timeout",
           "cooldown": "Cooldown",
-          "overrides": "Per-engine overrides"
+          "per_engine": "Review each engine's settings"
         },
         "data_description": {
-          "engines": "The first one is the primary. The others are tried in order when it fails.",
+          "engines": "The first one is the primary. The others are tried in order when it fails. Drag to reorder.",
           "timeout": "Seconds an engine may stay silent once it has its input before the next one is tried.",
           "cooldown": "Seconds a failed engine is skipped before it is tried again.",
-          "overrides": "Optional, keyed by engine entity_id. Each may set language, options (for example voice) and timeout."
+          "per_engine": "Continue to one form per engine to set its language, voice and timeout. When off, the settings each engine already has are kept."
         }
       },
       "stt": {
@@ -32,13 +32,29 @@
           "engines": "Engines, in order of preference",
           "timeout": "Timeout",
           "cooldown": "Cooldown",
-          "overrides": "Per-engine overrides"
+          "per_engine": "Review each engine's settings"
         },
         "data_description": {
-          "engines": "The first one is the primary. The others are tried in order when it fails.",
+          "engines": "The first one is the primary. The others are tried in order when it fails. Drag to reorder.",
           "timeout": "Seconds an engine may stay silent once it has its input before the next one is tried.",
           "cooldown": "Seconds a failed engine is skipped before it is tried again.",
-          "overrides": "Optional, keyed by engine entity_id. Each may set language, options (for example voice) and timeout."
+          "per_engine": "Continue to one form per engine to set its language, voice and timeout. When off, the settings each engine already has are kept."
+        }
+      },
+      "engine": {
+        "title": "Engine {position} of {total}: {engine}",
+        "description": "Settings for `{entity_id}` in this chain. Leave a field empty to let the chain decide.",
+        "data": {
+          "language": "Language",
+          "voice": "Voice",
+          "timeout": "Timeout",
+          "other_options": "Other options"
+        },
+        "data_description": {
+          "language": "The language to ask this engine for. Empty: the requested language, or the closest one the engine supports. An engine that is off lists no languages; type the code.",
+          "voice": "The voice this engine speaks with. Empty: the engine's default. The list is for the language that was set when this form opened; any other voice id can be typed.",
+          "timeout": "Seconds this engine may stay silent. Empty: the chain's timeout.",
+          "other_options": "Other options to send to this engine, as YAML."
         }
       }
     },
@@ -46,8 +62,7 @@
       "no_engines": "Pick at least one engine.",
       "duplicate_engines": "An engine can only be in the chain once.",
       "nested_fallback": "An Entity Fallback entity cannot be part of a chain.",
-      "invalid_overrides": "Overrides must map an engine entity_id to language, options and/or timeout.",
-      "unknown_override": "Overrides name an engine that is not in the chain."
+      "invalid_options": "Options must be a mapping of option name to value."
     }
   },
   "options": {
@@ -58,13 +73,29 @@
           "engines": "Engines, in order of preference",
           "timeout": "Timeout",
           "cooldown": "Cooldown",
-          "overrides": "Per-engine overrides"
+          "per_engine": "Review each engine's settings"
         },
         "data_description": {
-          "engines": "The first one is the primary. The others are tried in order when it fails.",
+          "engines": "The first one is the primary. The others are tried in order when it fails. Drag to reorder.",
           "timeout": "Seconds an engine may stay silent once it has its input before the next one is tried.",
           "cooldown": "Seconds a failed engine is skipped before it is tried again.",
-          "overrides": "Optional, keyed by engine entity_id. Each may set language, options (for example voice) and timeout."
+          "per_engine": "Continue to one form per engine to set its language, voice and timeout. When off, the settings each engine already has are kept."
+        }
+      },
+      "engine": {
+        "title": "Engine {position} of {total}: {engine}",
+        "description": "Settings for `{entity_id}` in this chain. Leave a field empty to let the chain decide.",
+        "data": {
+          "language": "Language",
+          "voice": "Voice",
+          "timeout": "Timeout",
+          "other_options": "Other options"
+        },
+        "data_description": {
+          "language": "The language to ask this engine for. Empty: the requested language, or the closest one the engine supports. An engine that is off lists no languages; type the code.",
+          "voice": "The voice this engine speaks with. Empty: the engine's default. The list is for the language that was set when this form opened; any other voice id can be typed.",
+          "timeout": "Seconds this engine may stay silent. Empty: the chain's timeout.",
+          "other_options": "Other options to send to this engine, as YAML."
         }
       }
     },
@@ -72,8 +103,17 @@
       "no_engines": "Pick at least one engine.",
       "duplicate_engines": "An engine can only be in the chain once.",
       "nested_fallback": "An Entity Fallback entity cannot be part of a chain.",
-      "invalid_overrides": "Overrides must map an engine entity_id to language, options and/or timeout.",
-      "unknown_override": "Overrides name an engine that is not in the chain."
+      "invalid_options": "Options must be a mapping of option name to value."
+    }
+  },
+  "issues": {
+    "missing_engines": {
+      "title": "{chain}: an engine no longer exists",
+      "description": "The chain {chain} contains entities that no longer exist: {engines}.\n\nThey are skipped on every request. Open the chain's settings and remove or replace them."
+    },
+    "tts_cache_unsupported": {
+      "title": "Fallback speech stays cached",
+      "description": "Entity Fallback could not remove audio spoken by a fallback engine from the text-to-speech cache. Failover still works, but a phrase spoken by a fallback keeps that voice while it stays cached, even after the primary is back.\n\nThis usually means Home Assistant {version} changed how the cache works. Check for an update of Entity Fallback, or report it."
     }
   }
 }

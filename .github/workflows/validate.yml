@@ -3,6 +3,7 @@ name: Validate
 on:
   push:
   pull_request:
+  workflow_dispatch:
   schedule:
     # Weekly, so a Home Assistant release that breaks the integration is noticed.
     - cron: "0 5 * * 1"
@@ -21,6 +22,16 @@ jobs:
         with:
           category: integration
 
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+
+  # The Home Assistant version pinned in uv.lock.
   tests:
     runs-on: ubuntu-latest
     steps:
@@ -28,3 +39,30 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: uv run pytest -q
+
+  # The newest Home Assistant, which the lock file does not follow. The
+  # integration relies on parts of Home Assistant that are not a public API,
+  # so this is where a breaking release shows up first. "beta" is the newest
+  # version including pre-releases: it equals "stable" outside a beta period.
+  tests-latest:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - channel: stable
+            packages: pytest-homeassistant homeassistant
+          - channel: beta
+            packages: >-
+              --prerelease explicit
+              "pytest-homeassistant>=2026.11.0b0" "homeassistant>=2026.11.0b0"
+    name: tests (latest ${{ matrix.channel }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: uv venv --python 3.14 .venv-latest
+      - run: uv pip install --python .venv-latest ${{ matrix.packages }} mutagen ha-ffmpeg
+      - run: .venv-latest/bin/python -c "import homeassistant.const as c; print('Home Assistant', c.__version__)"
+      - run: .venv-latest/bin/python -m pytest -q
