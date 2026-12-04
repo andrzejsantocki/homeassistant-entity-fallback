@@ -8,12 +8,13 @@ from collections.abc import AsyncGenerator
 from pathlib import Path
 
 import pytest
-from homeassistant.components import stt, tts
+from homeassistant.components import conversation, stt, tts
 from homeassistant.components.tts import TTSAudioRequest, TTSAudioResponse
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Context, HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import intent, llm
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
@@ -128,12 +129,110 @@ class FakeSTT(stt.SpeechToTextEntity):
         return stt.SpeechResult(text, stt.SpeechResultState.SUCCESS)
 
 
+class FakeAgent(conversation.ConversationEntity):
+    """A conversation agent that answers, fails early or late, errors or hangs."""
+
+    _attr_supports_streaming = True
+
+    def __init__(self, name: str, mode: str = "ok", languages=None) -> None:
+        self._attr_name = name
+        self.mode = mode
+        self._languages = languages or "*"
+        self.asked: list[tuple[str, str, list[str]]] = []
+
+    @property
+    def supported_languages(self):
+        return self._languages
+
+    async def _async_handle_message(self, user_input, chat_log):
+        # What it was asked, in which language, and what it could read before.
+        seen = [f"{c.role}:{c.content}" for c in chat_log.content[1:]]
+        self.asked.append((user_input.text, user_input.language, seen))
+        response = intent.IntentResponse(language=user_input.language)
+        if self.mode == "fail":
+            raise HomeAssistantError("connection refused")
+        if self.mode == "error":
+            response.async_set_error(intent.IntentResponseErrorCode.UNKNOWN, "no API")
+            return conversation.ConversationResult(response, chat_log.conversation_id)
+        if self.mode == "no_match":
+            response.async_set_error(
+                intent.IntentResponseErrorCode.NO_INTENT_MATCH, "no entiendo"
+            )
+            return conversation.ConversationResult(response, chat_log.conversation_id)
+        if self.mode == "hang":
+            await asyncio.Event().wait()
+        if self.mode == "thinks_then_fails":
+            # Signs of life, but nothing said or done.
+            async def thinking():
+                yield {"role": "assistant"}
+                yield {"thinking_content": "hmm"}
+
+            async for _ in chat_log.async_add_delta_content_stream(
+                self.entity_id, thinking()
+            ):
+                pass
+            raise HomeAssistantError("lost connection")
+        if self.mode == "tool_then_fails":
+            chat_log.async_add_assistant_content_without_tools(
+                conversation.ToolResultContent(
+                    agent_id=self.entity_id,
+                    tool_call_id="1",
+                    tool_name="HassTurnOn",
+                    result=llm.ToolResult(data={}),
+                )
+            )
+            raise HomeAssistantError("lost connection")
+
+        async def answer():
+            yield {"role": "assistant"}
+            if self.mode == "slow":
+                await asyncio.sleep(0.5)
+            yield {"content": f"{self.name}: "}
+            if self.mode == "speaks_then_fails":
+                raise HomeAssistantError("lost connection")
+            yield {"content": user_input.text}
+
+        async for _ in chat_log.async_add_delta_content_stream(
+            self.entity_id, answer()
+        ):
+            pass
+        response.async_set_speech(chat_log.content[-1].content)
+        return conversation.ConversationResult(response, chat_log.conversation_id)
+
+
+_COMPONENTS = {
+    "tts": tts.DATA_COMPONENT,
+    "stt": stt.DATA_COMPONENT,
+    "conversation": conversation.DATA_COMPONENT,
+}
+
+
+async def _ask(
+    hass: HomeAssistant, text: str, language: str = "es", conversation_id=None
+):
+    """Ask the conversation chain; return its result."""
+    return await conversation.async_converse(
+        hass,
+        text,
+        conversation_id,
+        Context(),
+        language=language,
+        agent_id="conversation.conversation_voice_fallback",
+    )
+
+
+def _said(result) -> str:
+    return result.response.speech["plain"]["speech"]
+
+
 async def _setup(
     hass: HomeAssistant, kind: str, engines: list, **options
 ) -> MockConfigEntry:
     """Add fake engines and a chain over them, in the order given."""
+    # The conversation component reads which entities are exposed to it.
+    assert await async_setup_component(hass, "homeassistant", {})
     assert await async_setup_component(hass, kind, {})
-    component = hass.data[tts.DATA_COMPONENT if kind == "tts" else stt.DATA_COMPONENT]
+    component = hass.data[_COMPONENTS[kind]]
     await component.async_add_entities(engines)
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -556,6 +655,142 @@ async def test_stt_all_engines_failing_is_an_error(hass: HomeAssistant) -> None:
     result = await _listen(hass, b"ab")
 
     assert result == stt.SpeechResult(None, stt.SpeechResultState.ERROR)
+
+
+# --- Conversation ----------------------------------------------------------
+
+
+async def test_conversation_healthy_primary_answers(hass: HomeAssistant) -> None:
+    primary, backup = FakeAgent("primary"), FakeAgent("backup")
+    await _setup(hass, "conversation", [primary, backup])
+
+    result = await _ask(hass, "hola")
+    assert _said(result) == "primary: hola"
+    assert backup.asked == []
+    assert (
+        hass.states.get("sensor.conversation_voice_fallback_served_by").state
+        == "conversation.primary"
+    )
+    assert (
+        hass.states.get("binary_sensor.conversation_voice_fallback_problem").state
+        == "off"
+    )
+
+
+@pytest.mark.parametrize("mode", ["fail", "error", "hang", "thinks_then_fails"])
+async def test_conversation_falls_back_while_nothing_was_said_or_done(
+    hass: HomeAssistant, mode: str
+) -> None:
+    primary, backup = FakeAgent("primary", mode), FakeAgent("backup")
+    await _setup(hass, "conversation", [primary, backup])
+
+    result = await _ask(hass, "hola")
+    assert _said(result) == "backup: hola"
+    # The backup reads the question once and nothing from the failed agent.
+    assert backup.asked == [("hola", "es", ["user:hola"])]
+    assert (
+        hass.states.get("binary_sensor.conversation_voice_fallback_problem").state
+        == "on"
+    )
+
+    # The breaker is open: the next question goes straight to the backup.
+    await _ask(hass, "adios")
+    assert len(primary.asked) == 1
+
+
+@pytest.mark.parametrize("mode", ["speaks_then_fails", "tool_then_fails"])
+async def test_conversation_does_not_repeat_what_an_agent_started(
+    hass: HomeAssistant, mode: str
+) -> None:
+    primary, backup = FakeAgent("primary", mode), FakeAgent("backup")
+    await _setup(hass, "conversation", [primary, backup])
+
+    result = await _ask(hass, "enciende la luz")
+    assert result.response.response_type is intent.IntentResponseType.ERROR
+    assert _said(result) == "lost connection"
+    assert backup.asked == []
+    # It still trips the breaker, so the next request is not lost too.
+    assert (
+        hass.states.get("binary_sensor.conversation_voice_fallback_problem").state
+        == "on"
+    )
+    assert _said(await _ask(hass, "hola")) == "backup: hola"
+
+
+async def test_conversation_an_answer_that_is_an_error_is_still_an_answer(
+    hass: HomeAssistant,
+) -> None:
+    primary, backup = FakeAgent("primary", "no_match"), FakeAgent("backup")
+    await _setup(hass, "conversation", [primary, backup])
+
+    assert _said(await _ask(hass, "hola")) == "no entiendo"
+    assert backup.asked == []
+    assert (
+        hass.states.get("binary_sensor.conversation_voice_fallback_problem").state
+        == "off"
+    )
+
+
+async def test_conversation_slow_answer_is_not_held_against_the_agent(
+    hass: HomeAssistant,
+) -> None:
+    primary, backup = FakeAgent("primary", "slow"), FakeAgent("backup")
+    await _setup(hass, "conversation", [primary, backup])
+
+    # Longer than the 0.2 s timeout, but it showed a sign of life in time.
+    assert _said(await _ask(hass, "hola")) == "primary: hola"
+
+
+async def test_conversation_all_agents_failing_gives_the_last_error(
+    hass: HomeAssistant,
+) -> None:
+    await _setup(
+        hass,
+        "conversation",
+        [FakeAgent("primary", "fail"), FakeAgent("backup", "error")],
+    )
+
+    result = await _ask(hass, "hola")
+    assert result.response.response_type is intent.IntentResponseType.ERROR
+    assert _said(result) == "no API"
+
+
+async def test_conversation_continues_with_the_history(hass: HomeAssistant) -> None:
+    primary, backup = FakeAgent("primary"), FakeAgent("backup")
+    await _setup(hass, "conversation", [primary, backup])
+
+    first = await _ask(hass, "uno")
+    primary.mode = "fail"
+    second = await _ask(hass, "dos", conversation_id=first.conversation_id)
+    assert second.conversation_id == first.conversation_id
+    assert backup.asked[-1][2] == ["user:uno", "assistant:primary: uno", "user:dos"]
+
+
+async def test_conversation_stands_in_for_the_primary(hass: HomeAssistant) -> None:
+    primary = FakeAgent("primary", languages=["es", "en"])
+    backup = FakeAgent("backup", languages=["es-ES"])
+    backup._attr_supports_streaming = False
+    await _setup(hass, "conversation", [primary, backup])
+    chain = hass.data[conversation.DATA_COMPONENT].get_entity(
+        "conversation.conversation_voice_fallback"
+    )
+
+    assert chain.supported_languages == ["es", "en"]
+    assert chain.supports_streaming is True
+    info = conversation.async_get_agent_info(hass, chain.entity_id)
+    assert info.name == "CONVERSATION voice fallback"
+
+    # A fallback is asked in the closest language it has.
+    primary.mode = "fail"
+    await _ask(hass, "hola")
+    assert backup.asked[-1][1] == "es-ES"
+
+    # Remembered while the primary's entity does not exist.
+    await hass.data[conversation.DATA_COMPONENT].async_remove_entity(
+        "conversation.primary"
+    )
+    assert chain.supported_languages == ["es", "en"]
+    assert chain.supports_streaming is True
 
 
 # --- Config flow -----------------------------------------------------------

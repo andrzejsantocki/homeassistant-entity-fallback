@@ -63,6 +63,6 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: uv venv --python 3.14 .venv-latest
-      - run: uv pip install --python .venv-latest ${{ matrix.packages }} mutagen ha-ffmpeg
+      - run: uv pip install --python .venv-latest ${{ matrix.packages }} mutagen ha-ffmpeg gazetteer-matcher hassil home-assistant-intents
       - run: .venv-latest/bin/python -c "import homeassistant.const as c; print('Home Assistant', c.__version__)"
       - run: .venv-latest/bin/python -m pytest -q

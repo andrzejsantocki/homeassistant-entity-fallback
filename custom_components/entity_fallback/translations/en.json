@@ -5,7 +5,8 @@
         "title": "Entity Fallback",
         "menu_options": {
           "tts": "Text-to-speech chain",
-          "stt": "Speech-to-text chain"
+          "stt": "Speech-to-text chain",
+          "conversation": "Conversation chain"
         },
         "description": "What kind of entities is the chain made of?"
       },
@@ -37,6 +38,22 @@
         "data_description": {
           "engines": "The first one is the primary. The others are tried in order when it fails. Drag to reorder.",
           "timeout": "Seconds an engine may stay silent once it has its input before the next one is tried.",
+          "cooldown": "Seconds a failed engine is skipped before it is tried again.",
+          "per_engine": "Continue to one form per engine to set its language, voice and timeout. When off, the settings each engine already has are kept."
+        }
+      },
+      "conversation": {
+        "title": "Conversation chain",
+        "data": {
+          "name": "Name",
+          "engines": "Engines, in order of preference",
+          "timeout": "Timeout",
+          "cooldown": "Cooldown",
+          "per_engine": "Review each engine's settings"
+        },
+        "data_description": {
+          "engines": "The first one is the primary. The others are tried in order when it fails. Drag to reorder.",
+          "timeout": "Seconds an agent may take to show a first sign of life (the start of its answer, or all of it) before the next one is tried.",
           "cooldown": "Seconds a failed engine is skipped before it is tried again.",
           "per_engine": "Continue to one form per engine to set its language, voice and timeout. When off, the settings each engine already has are kept."
         }

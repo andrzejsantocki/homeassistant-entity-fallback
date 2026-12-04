@@ -1,8 +1,8 @@
 # Entity Fallback
 
-A Home Assistant integration that puts several entities of the same kind behind one, and fails over between them. Today it supports text-to-speech (TTS) and speech-to-text (STT).
+A Home Assistant integration that puts several entities of the same kind behind one, and fails over between them. It supports text-to-speech (TTS), speech-to-text (STT) and conversation agents.
 
-You build a **chain**: an ordered list of existing engines. The chain appears as a normal `tts` or `stt` entity. Point your Assist pipeline, `tts.speak` calls and automations at it. Requests go to the first engine; if it fails or does not answer in time, the next one serves the same request.
+You build a **chain**: an ordered list of existing engines. The chain appears as a normal `tts`, `stt` or `conversation` entity. Point your Assist pipeline, `tts.speak` calls and automations at it. Requests go to the first engine; if it fails or does not answer in time, the next one serves the same request.
 
 ## Why
 
@@ -28,6 +28,15 @@ Home Assistant has no failover for speech engines, and a TTS failure is silent. 
 - An empty transcription is a result (nobody spoke), not a failure.
 - Only the final transcription is returned. Partial transcripts from an engine are not passed through.
 
+### Conversation agents
+
+- The next agent is tried when one raises an error, reports that it could not work at all, or shows no sign of life within the timeout.
+- **An agent is only replaced while it has done nothing.** Once it has called a tool or produced any text, a second agent would repeat an action or talk over the first, so the failure is passed on as it is. It still trips the breaker, so the next request goes to the next agent.
+- The timeout is for the first sign of life: the start of a streamed answer, or the whole answer from an agent that does not stream. After that the agent may take as long as its tools and its answer need. Give an agent that does not stream a timeout long enough for a whole answer.
+- An answer that is an error is still an answer. "I did not understand" or "there is no such device" does not trigger failover, so a chain is not a way to send what the built-in agent does not understand to a language model; the Assist pipeline's "prefer handling commands locally" does that.
+- The conversation continues with whichever agent answers: each one reads the same history, including turns answered by another.
+- Each agent keeps its own prompt, model and tools. They are not copied from the primary.
+
 ## Installation
 
 Requires Home Assistant 2026.11 or newer.
@@ -45,7 +54,7 @@ To remove it, delete its chains under **Settings → Devices & services**, then 
 | :--- | :--- |
 | Name | Becomes the entity id: a text-to-speech chain named `TTS fallback` is `tts.tts_fallback`. |
 | Engines | The entities of the chain, in order of preference. The first is the primary. Drag to reorder. |
-| Timeout | Seconds an engine may stay silent once it has its input before the next one is tried. Default 5 for TTS, 8 for STT. |
+| Timeout | Seconds an engine may stay silent once it has its input before the next one is tried. Default 5 for TTS, 8 for STT, 10 for conversation (see above for what it measures there). |
 | Cooldown | Seconds a failed engine is skipped. Default 300. |
 | Review each engine's settings | Continue to one form per engine (below). When off, each engine keeps the settings it has. |
 
@@ -128,11 +137,11 @@ The "served by" sensor has no value from a restart until the first request.
 - A chain cannot contain another Entity Fallback entity.
 - Text-to-speech failover stops at the first chunk of audio.
 - The handling of the TTS cache and the calls into the wrapped engines rely on parts of Home Assistant that are not a public API. A Home Assistant release can break them; the tests in this repository run weekly against the newest stable and beta releases to catch that.
-- Legacy TTS and STT providers (set up under `tts:` or `stt:` in YAML, without an entity) are not supported.
+- Legacy TTS and STT providers (set up under `tts:` or `stt:` in YAML, without an entity) and conversation agents that are not entities are not supported.
+- Conversation failover has been tested with simulated agents only, not yet against a real language-model outage.
 
 ## Planned
 
-- Conversation agents, retrying only when no tool has been called and nothing has been spoken yet.
 - AI Task.
 
 ## Development

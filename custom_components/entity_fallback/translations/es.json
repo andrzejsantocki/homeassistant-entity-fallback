@@ -5,7 +5,8 @@
         "title": "Entity Fallback",
         "menu_options": {
           "tts": "Cadena de texto a voz",
-          "stt": "Cadena de voz a texto"
+          "stt": "Cadena de voz a texto",
+          "conversation": "Cadena de conversación"
         },
         "description": "¿De qué tipo de entidades se compone la cadena?"
       },
@@ -37,6 +38,22 @@
         "data_description": {
           "engines": "El primero es el principal. Los demás se prueban en orden cuando falla. Arrastra para reordenar.",
           "timeout": "Segundos que un motor puede estar sin responder, una vez que tiene su entrada, antes de probar el siguiente.",
+          "cooldown": "Segundos durante los que se omite un motor que ha fallado antes de volver a probarlo.",
+          "per_engine": "Continúa con un formulario por motor para elegir su idioma, voz y tiempo de espera. Si está desactivado, se conservan los ajustes que cada motor ya tiene."
+        }
+      },
+      "conversation": {
+        "title": "Cadena de conversación",
+        "data": {
+          "name": "Nombre",
+          "engines": "Motores, por orden de preferencia",
+          "timeout": "Tiempo de espera",
+          "cooldown": "Tiempo de exclusión",
+          "per_engine": "Revisar los ajustes de cada motor"
+        },
+        "data_description": {
+          "engines": "El primero es el principal. Los demás se prueban en orden cuando falla. Arrastra para reordenar.",
+          "timeout": "Segundos que un agente puede tardar en dar la primera señal de vida (el principio de su respuesta, o toda ella) antes de probar el siguiente.",
           "cooldown": "Segundos durante los que se omite un motor que ha fallado antes de volver a probarlo.",
           "per_engine": "Continúa con un formulario por motor para elegir su idioma, voz y tiempo de espera. Si está desactivado, se conservan los ajustes que cada motor ya tiene."
         }

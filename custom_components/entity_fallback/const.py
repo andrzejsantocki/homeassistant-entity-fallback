@@ -43,4 +43,6 @@ KINDS: dict[str, Kind] = {
     "tts": Kind(timeout=5.0),
     # Since the end of the audio.
     "stt": Kind(timeout=8.0),
+    # Until the agent's first sign of life: a piece of its answer or all of it.
+    "conversation": Kind(timeout=10.0),
 }

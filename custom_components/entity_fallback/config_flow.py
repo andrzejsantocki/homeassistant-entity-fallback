@@ -154,7 +154,9 @@ def _engine_schema(
     accept free text, because an engine that is off reports nothing.
     """
     entity = _live_entity(hass, kind, entity_id)
-    languages: list[str] = sorted(getattr(entity, "supported_languages", None) or [])
+    # A conversation agent may answer "*": any language.
+    supported = getattr(entity, "supported_languages", None)
+    languages: list[str] = sorted(supported) if isinstance(supported, list) else []
     fields: dict[Any, Any] = {
         probatio.Optional(CONF_LANGUAGE): _choice(
             [SelectOptionDict(value=code, label=code) for code in languages]

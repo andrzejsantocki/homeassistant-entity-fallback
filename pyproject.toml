@@ -11,6 +11,10 @@ dependencies = [
     # Requirements of the tts component; versions from its and ffmpeg's manifests.
     "mutagen==1.48.1",
     "ha-ffmpeg==3.2.2",
+    # Requirements of the conversation component, from its manifest.
+    "gazetteer-matcher==1.1.0",
+    "hassil==3.12.1",
+    "home-assistant-intents==2026.10.27",
 ]
 
 [tool.uv]
@@ -20,6 +24,9 @@ package = false
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+# Import Home Assistant before any other pytest plugin. From 2026.12 it must be
+# imported before httpx, which other plugins import in no fixed order.
+addopts = "-p homeassistant"
 
 [dependency-groups]
 dev = ["ruff>=0.8", "mypy>=1.13"]

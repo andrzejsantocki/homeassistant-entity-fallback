@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Conversation chains.** Failover between conversation agents. An agent is only replaced while it has called no tool and produced no text, so nothing is done or said twice.
 - **Per-engine forms.** The raw overrides box is gone. Tick "Review each engine's settings" to get one form per engine with its language, voice and timeout, offered from what the engine reports. Existing settings are kept and need no migration.
 - **Reorder by dragging.** The engine list can be reordered in place.
 - **Repair when an engine no longer exists.** A chain that points at a deleted entity raises a repair naming it. An engine that is only off is not reported; that is what the problem sensor is for.
