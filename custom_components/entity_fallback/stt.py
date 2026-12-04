@@ -30,6 +30,7 @@ from .chain import (
     EngineConfig,
     EngineFailed,
     ReplayBuffer,
+    SourceFailed,
     describe,
     run_with_idle_timeout,
 )
@@ -105,11 +106,14 @@ class FallbackSpeechToText(SpeechToTextEntity):
         engines = self._engines()
         if not engines:
             return default
-        common = list(getattr(engines[0], attribute))
+        primary: list[T] = list(getattr(engines[0], attribute))
+        common = primary
         for entity in engines[1:]:
             others = getattr(entity, attribute)
             common = [value for value in common if value in others]
-        return common
+        # Engines with nothing in common: offer what the first one accepts
+        # rather than nothing. The others then fail the check of each request.
+        return common or primary
 
     @property
     def supported_languages(self) -> list[str]:
@@ -173,6 +177,9 @@ class FallbackSpeechToText(SpeechToTextEntity):
                 try:
                     result = await self._async_try_engine(engine, metadata, audio)
                 except EngineFailed as err:
+                    if isinstance(audio.blame(err), SourceFailed):
+                        # The audio broke off: no engine can do better.
+                        break
                     chain.record_failure(engine, describe(err))
                     continue
                 chain.record_success(engine)

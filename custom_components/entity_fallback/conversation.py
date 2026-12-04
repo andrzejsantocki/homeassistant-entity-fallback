@@ -236,8 +236,9 @@ class FallbackConversation(ConversationEntity):
                     return False
             return True
 
-        def failed(reason: str, **what: Any) -> _Failed:
-            safe = untouched()
+        def failed(reason: str, *, stopped: bool = True, **what: Any) -> _Failed:
+            # An agent that is still running could yet call a tool.
+            safe = stopped and untouched()
             if safe:
                 # Leave no trace of the failed agent for the next one to read.
                 del chat_log.content[start:]
@@ -268,7 +269,10 @@ class FallbackConversation(ConversationEntity):
             if not task.done() and not alive.is_set():
                 task.cancel()
                 await asyncio.wait({task}, timeout=_CANCEL_GRACE)
-                raise failed(f"no sign of life within {engine.timeout:g} s")
+                raise failed(
+                    f"no sign of life within {engine.timeout:g} s",
+                    stopped=task.done(),
+                )
             try:
                 result = await task
             except Exception as err:

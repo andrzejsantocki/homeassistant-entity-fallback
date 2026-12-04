@@ -115,8 +115,16 @@ def _async_follow_engines(
         elif data["entity_id"] in engines:
             check()
 
+    @callback
+    def about_an_engine(data: er.EventEntityRegistryUpdatedData) -> bool:
+        return data["entity_id"] in engines or data.get("old_entity_id") in engines
+
     entry.async_on_unload(
-        hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, registry_updated)
+        hass.bus.async_listen(
+            er.EVENT_ENTITY_REGISTRY_UPDATED,
+            registry_updated,
+            event_filter=about_an_engine,
+        )
     )
     # Not before startup has finished: until then an engine without a
     # registry entry may simply not have been set up yet.

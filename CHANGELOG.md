@@ -8,10 +8,13 @@
 - **Repair when an engine no longer exists.** A chain that points at a deleted entity raises a repair naming it. An engine that is only off is not reported; that is what the problem sensor is for.
 - **Follows renamed engines.** Changing an engine's entity id updates the chains that use it.
 - **Cache clean-up fails soft.** If Home Assistant changes how its TTS cache works, the integration reports it once as a repair and stops trying, and failover carries on.
+- **A broken request is not blamed on the engines.** If the text or audio of a request breaks off (the language model fails mid-answer, the microphone disconnects), the request fails without tripping any breaker or trying the other engines with the same broken input.
+- **Quieter log.** One warning when an engine starts failing and one line when it works again, instead of a warning after every cooldown.
+- Speech-to-text engines with no audio format in common: the chain offers what the first one accepts instead of nothing.
 - **Diagnostics.** Download a chain's settings and the state of each engine from its entry.
 - **Spanish translation.**
 - **Icon.**
-- Development: lint and strict type checks in CI; the tests also run weekly against the newest stable and beta Home Assistant. Tested with 2026.11 and 2026.12.
+- Development: lint and strict type checks in CI; test coverage is measured (96 %); the tests also run weekly against the newest stable and beta Home Assistant. Tested with 2026.11 and 2026.12.
 
 ## 0.1.0
 

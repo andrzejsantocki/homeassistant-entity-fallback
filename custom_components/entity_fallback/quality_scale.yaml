@@ -60,7 +60,7 @@ rules:
   integration-owner: done
   log-when-unavailable:
     status: done
-    comment: One warning per failure of an engine; the breaker keeps it from repeating.
+    comment: One warning when an engine starts failing and one line when it works again.
   parallel-updates:
     status: exempt
     comment: Nothing is polled and no entity is commanded.
@@ -68,8 +68,8 @@ rules:
     status: exempt
     comment: No authentication.
   test-coverage:
-    status: todo
-    comment: Tests are behavioural; coverage is not measured yet.
+    status: done
+    comment: Measured in CI, which fails under 90 %.
 
   # Gold
   devices:

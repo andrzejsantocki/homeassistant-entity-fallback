@@ -1,5 +1,9 @@
 # Entity Fallback
 
+[![Validate](https://github.com/miguelangel-nubla/homeassistant-entity-fallback/actions/workflows/validate.yml/badge.svg)](https://github.com/miguelangel-nubla/homeassistant-entity-fallback/actions/workflows/validate.yml)
+[![Release](https://img.shields.io/github/v/release/miguelangel-nubla/homeassistant-entity-fallback)](https://github.com/miguelangel-nubla/homeassistant-entity-fallback/releases)
+[![License: MIT](https://img.shields.io/github/license/miguelangel-nubla/homeassistant-entity-fallback)](LICENSE)
+
 A Home Assistant integration that puts several entities of the same kind behind one, and fails over between them. It supports text-to-speech (TTS), speech-to-text (STT) and conversation agents.
 
 You build a **chain**: an ordered list of existing engines. The chain appears as a normal `tts`, `stt` or `conversation` entity. Point your Assist pipeline, `tts.speak` calls and automations at it. Requests go to the first engine; if it fails or does not answer in time, the next one serves the same request.
@@ -11,7 +15,7 @@ Home Assistant has no failover for speech engines, and a TTS failure is silent. 
 ## What it does
 
 - **No cost when healthy.** The request goes straight to the first engine. Nothing is checked beforehand.
-- **Fails over on error, timeout or an empty result.**
+- **Fails over on error, timeout or an empty result.** A request whose own text or audio breaks off is not a failure of the engine: it fails without tripping a breaker.
 - **Circuit breaker.** A failed engine is skipped for a cooldown (5 minutes by default), so a hung engine costs one timeout and not one per request. After the cooldown the next request tries it again. A skipped engine is still used as a last resort when every other engine has failed.
 - **Idle timeout, not total timeout.** The clock starts when the engine receives its first input and restarts with every later piece. A language model that is slow to answer, or a person who speaks for a long time, is not held against the engine.
 - **Tells you when it is covering for something.** Each chain has a problem binary sensor and a "served by" sensor (see [Entities](#entities)). Failover hides an outage from whoever is listening; alert on the problem sensor so it does not hide it from you.

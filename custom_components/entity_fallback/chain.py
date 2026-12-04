@@ -32,6 +32,14 @@ class EngineFailed(Exception):
     """An engine could not serve the request; the next one should be tried."""
 
 
+class SourceFailed(Exception):
+    """The request's own input broke, so no engine can serve it.
+
+    Raised in place of EngineFailed so the engine that happened to be reading
+    is not blamed and the others are not tried with the same broken input.
+    """
+
+
 @dataclass
 class EngineConfig:
     """One engine of a chain."""
@@ -108,7 +116,10 @@ class Chain:
     @callback
     def record_failure(self, engine: EngineConfig, error: str) -> None:
         """Open the engine's breaker and remember why."""
-        _LOGGER.warning(
+        # A warning for the first failure of an outage; the retries after each
+        # cooldown would only repeat it.
+        _LOGGER.log(
+            logging.DEBUG if engine.entity_id in self.failures else logging.WARNING,
             "%s (%s): %s failed, skipping it for %.0f s: %s",
             self.name,
             self.kind,
@@ -129,7 +140,10 @@ class Chain:
         """Close the engine's breaker and note that it served the request."""
         self._skip_until.pop(engine.entity_id, None)
         self._async_cancel_skip_timer(engine.entity_id)
-        self.failures.pop(engine.entity_id, None)
+        if self.failures.pop(engine.entity_id, None):
+            _LOGGER.info(
+                "%s (%s): %s is working again", self.name, self.kind, engine.entity_id
+            )
         self.served_by = engine.entity_id
         self.served_at = dt_util.utcnow().isoformat()
         if not self.is_primary(engine):
@@ -235,6 +249,14 @@ class ReplayBuffer[T]:
         if self.error is not None:
             raise self.error
         return self.chunks
+
+    def blame(self, err: EngineFailed) -> EngineFailed | SourceFailed:
+        """Return err, or SourceFailed if it was the input that failed."""
+        if self.error is not None:
+            failure = SourceFailed(describe(self.error))
+            failure.__cause__ = self.error
+            return failure
+        return err
 
     def cancel(self) -> None:
         """Stop reading the source."""

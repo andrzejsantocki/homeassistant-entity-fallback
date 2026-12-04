@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: uv run pytest -q
+      - run: uv run pytest -q --cov=custom_components/entity_fallback --cov-fail-under=90
 
   # The newest Home Assistant, which the lock file does not follow. The
   # integration relies on parts of Home Assistant that are not a public API,

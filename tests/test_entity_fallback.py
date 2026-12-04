@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import sys
 from collections.abc import AsyncGenerator
 from pathlib import Path
@@ -10,14 +11,17 @@ from pathlib import Path
 import pytest
 from homeassistant.components import conversation, stt, tts
 from homeassistant.components.tts import TTSAudioRequest, TTSAudioResponse
-from homeassistant.core import Context, HomeAssistant
+from homeassistant.core import Context, HomeAssistant, State
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import intent, llm
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import (
+    MockConfigEntry,
+    mock_restore_cache_with_extra_data,
+)
 
 # Home Assistant finds custom integrations as the `custom_components` package.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -139,6 +143,11 @@ class FakeAgent(conversation.ConversationEntity):
         self.mode = mode
         self._languages = languages or "*"
         self.asked: list[tuple[str, str, list[str]]] = []
+        self.prepared: list[str | None] = []
+        self.release = asyncio.Event()
+
+    async def async_prepare(self, language=None) -> None:
+        self.prepared.append(language)
 
     @property
     def supported_languages(self):
@@ -161,6 +170,11 @@ class FakeAgent(conversation.ConversationEntity):
             return conversation.ConversationResult(response, chat_log.conversation_id)
         if self.mode == "hang":
             await asyncio.Event().wait()
+        if self.mode == "stubborn":
+            # Ignores being cancelled, as code stuck in a thread would.
+            while not self.release.is_set():
+                with contextlib.suppress(asyncio.CancelledError):
+                    await self.release.wait()
         if self.mode == "thinks_then_fails":
             # Signs of life, but nothing said or done.
             async def thinking():
@@ -791,6 +805,183 @@ async def test_conversation_stands_in_for_the_primary(hass: HomeAssistant) -> No
     )
     assert chain.supported_languages == ["es", "en"]
     assert chain.supports_streaming is True
+
+
+# --- Things that are not the engines' fault -------------------------------
+
+
+async def test_tts_text_that_breaks_off_is_not_held_against_the_engines(
+    hass: HomeAssistant,
+) -> None:
+    primary, backup = FakeStreamingTTS("primary"), FakeTTS("backup")
+    await _setup(hass, "tts", [primary, backup])
+    entity = hass.data[tts.DATA_COMPONENT].get_entity("tts.tts_voice_fallback")
+
+    async def broken_text() -> AsyncGenerator[str]:
+        raise HomeAssistantError("the language model went away")
+        yield
+
+    with pytest.raises(HomeAssistantError, match="broke off"):
+        await entity.async_stream_tts_audio(TTSAudioRequest("es_ES", {}, broken_text()))
+
+    assert backup.calls == []
+    assert _problem(hass, "tts") == "off"
+    assert await _speak(hass, "hola") == b"primary:hola|"
+
+
+async def test_stt_audio_that_breaks_off_is_not_held_against_the_engines(
+    hass: HomeAssistant,
+) -> None:
+    primary, backup = FakeSTT("primary"), FakeSTT("backup")
+    await _setup(hass, "stt", [primary, backup])
+    entity = stt.async_get_speech_to_text_entity(hass, "stt.stt_voice_fallback")
+
+    async def broken_audio() -> AsyncGenerator[bytes]:
+        yield b"ho"
+        raise HomeAssistantError("the microphone went away")
+
+    result = await entity.internal_async_process_audio_stream(
+        _metadata(), broken_audio()
+    )
+    assert result.result is stt.SpeechResultState.ERROR
+    assert backup.heard == []
+    assert _problem(hass, "stt") == "off"
+    assert (await _listen(hass, b"hola")).text == "primary"
+
+
+async def test_an_outage_is_logged_once_and_its_end_too(
+    hass: HomeAssistant, caplog
+) -> None:
+    primary, backup = FakeTTS("primary", "fail"), FakeTTS("backup")
+    await _setup(hass, "tts", [primary, backup], cooldown=0.05)
+    caplog.set_level("INFO")
+
+    for phrase in ("uno", "dos", "tres"):
+        assert await _speak(hass, phrase) == f"backup:{phrase}".encode()
+        await asyncio.sleep(0.1)
+    assert len(primary.calls) == 3
+    warnings = [
+        r
+        for r in caplog.records
+        if r.levelname == "WARNING" and "tts.primary failed" in r.message
+    ]
+    assert len(warnings) == 1
+
+    primary.mode = "ok"
+    assert await _speak(hass, "cuatro") == b"primary:cuatro"
+    assert "tts.primary is working again" in caplog.text
+
+
+async def test_tts_can_be_asked_for_a_whole_message_directly(
+    hass: HomeAssistant,
+) -> None:
+    await _setup(hass, "tts", [FakeTTS("primary", "fail"), FakeTTS("backup")])
+    entity = hass.data[tts.DATA_COMPONENT].get_entity("tts.tts_voice_fallback")
+
+    assert await entity.async_get_tts_audio("hola", "es_ES", {}) == (
+        "mp3",
+        b"backup:hola",
+    )
+
+
+async def test_stt_engines_with_no_format_in_common(hass: HomeAssistant) -> None:
+    primary, odd = FakeSTT("primary"), FakeSTT("odd")
+    odd.supported_sample_rates = [stt.AudioSampleRates.SAMPLERATE_8000]
+    await _setup(hass, "stt", [primary, odd])
+    entity = stt.async_get_speech_to_text_entity(hass, "stt.stt_voice_fallback")
+
+    # The chain offers what the primary accepts, not nothing.
+    assert entity.supported_sample_rates == [stt.AudioSampleRates.SAMPLERATE_16000]
+    assert entity.supported_formats == [stt.AudioFormats.WAV]
+
+    # The engine that cannot take the audio is passed over.
+    primary.mode = "fail"
+    result = await _listen(hass, b"hola")
+    assert result.result is stt.SpeechResultState.ERROR
+    assert odd.heard == []
+
+
+@pytest.mark.parametrize(
+    ("kind", "engine", "facts", "attribute", "expected"),
+    [
+        (
+            "tts",
+            FakeTTS,
+            {"languages": ["es-ES"], "default_language": "es-ES", "options": ["voice"]},
+            "supported_languages",
+            ["es-ES"],
+        ),
+        ("stt", FakeSTT, {"languages": ["es-ES"]}, "supported_languages", ["es-ES"]),
+        (
+            "conversation",
+            None,
+            {"languages": ["es-ES"], "streaming": True, "features": 1},
+            "supported_languages",
+            ["es-ES"],
+        ),
+    ],
+)
+async def test_what_the_primary_offers_survives_a_restart_without_it(
+    hass: HomeAssistant, kind, engine, facts, attribute, expected
+) -> None:
+    """The primary's integration did not load: its entity is not there at all."""
+    backup = (engine or FakeAgent)("backup")
+    assert await async_setup_component(hass, "homeassistant", {})
+    assert await async_setup_component(hass, kind, {})
+    await hass.data[_COMPONENTS[kind]].async_add_entities([backup])
+    chain_id = f"{kind}.{kind}_voice_fallback"
+    mock_restore_cache_with_extra_data(
+        hass, [(State(chain_id, "unknown"), {"primary": f"{kind}.primary", **facts})]
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title=f"{kind.upper()} voice fallback",
+        data={"kind": kind},
+        options={"engines": [f"{kind}.primary", f"{kind}.backup"], "timeout": 0.2},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    chain = hass.data[_COMPONENTS[kind]].get_entity(chain_id)
+    assert getattr(chain, attribute) == expected
+    assert chain.extra_restore_state_data.as_dict()["primary"] == f"{kind}.primary"
+    if kind == "conversation":
+        assert chain.supports_streaming is True
+        assert (
+            chain.supported_features == conversation.ConversationEntityFeature.CONTROL
+        )
+
+    # What was remembered about another primary is not used.
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "engines": [f"{kind}.other", f"{kind}.backup"]}
+    )
+    await hass.async_block_till_done()
+    chain = hass.data[_COMPONENTS[kind]].get_entity(chain_id)
+    assert getattr(chain, attribute) == backup.supported_languages
+
+
+async def test_conversation_agent_that_will_not_stop_is_not_replaced(
+    hass: HomeAssistant,
+) -> None:
+    primary, backup = FakeAgent("primary", "stubborn"), FakeAgent("backup")
+    await _setup(hass, "conversation", [primary, backup])
+
+    result = await _ask(hass, "enciende la luz")
+    # It may still be doing something, so nobody else is asked.
+    assert result.response.response_type is intent.IntentResponseType.ERROR
+    assert backup.asked == []
+    primary.release.set()
+
+
+async def test_conversation_prepares_every_agent(hass: HomeAssistant) -> None:
+    primary, backup = FakeAgent("primary"), FakeAgent("backup")
+    await _setup(hass, "conversation", [primary, backup])
+
+    await conversation.async_prepare_agent(
+        hass, "conversation.conversation_voice_fallback", "es"
+    )
+    assert primary.prepared == backup.prepared == ["es"]
 
 
 # --- Config flow -----------------------------------------------------------

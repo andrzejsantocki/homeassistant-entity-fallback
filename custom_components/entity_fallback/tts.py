@@ -33,6 +33,7 @@ from .chain import (
     EngineConfig,
     EngineFailed,
     ReplayBuffer,
+    SourceFailed,
     describe,
     run_with_idle_timeout,
 )
@@ -89,8 +90,9 @@ class FallbackTextToSpeech(TextToSpeechEntity):
     Languages, voices and options are those of the primary engine, so the
     entity can stand in for it. They are remembered across restarts: callers
     keep using the primary's language codes while its entity does not exist
-    (its integration failed to load because the server is off). A request's options go to the primary only;
-    each fallback engine uses the language and options configured for it.
+    (its integration failed to load because the server is off). A request's
+    options go to the primary only; each fallback engine uses the language and
+    options configured for it.
     """
 
     def __init__(self, entry: ConfigEntry) -> None:
@@ -184,8 +186,21 @@ class FallbackTextToSpeech(TextToSpeechEntity):
     async def async_get_tts_audio(
         self, message: str, language: str, options: dict[str, Any]
     ) -> tts.TtsAudioType:
-        """Not used: async_stream_tts_audio handles every request."""
-        raise NotImplementedError
+        """Return the whole audio for a message.
+
+        Home Assistant asks through async_stream_tts_audio; this is for a
+        caller that uses the entity directly.
+        """
+
+        async def text() -> AsyncGenerator[str]:
+            yield message
+
+        response = await self.async_stream_tts_audio(
+            TTSAudioRequest(language, options, text())
+        )
+        return response.extension, b"".join(
+            [chunk async for chunk in response.data_gen]
+        )
 
     async def async_stream_tts_audio(
         self, request: TTSAudioRequest
@@ -205,6 +220,10 @@ class FallbackTextToSpeech(TextToSpeechEntity):
                         engine, request, text
                     )
                 except EngineFailed as err:
+                    if isinstance(failure := text.blame(err), SourceFailed):
+                        raise HomeAssistantError(
+                            f"The text for {self.entity_id} broke off: {failure}"
+                        ) from failure
                     chain.record_failure(engine, describe(err))
                     errors.append(f"{engine.entity_id}: {describe(err)}")
                     continue
@@ -297,7 +316,10 @@ class FallbackTextToSpeech(TextToSpeechEntity):
                     async for chunk in rest:
                         yield chunk
                 except Exception as err:
-                    chain.record_failure(engine, f"failed mid-stream: {describe(err)}")
+                    if text.error is None:
+                        chain.record_failure(
+                            engine, f"failed mid-stream: {describe(err)}"
+                        )
                     raise
         finally:
             if rest is not None:

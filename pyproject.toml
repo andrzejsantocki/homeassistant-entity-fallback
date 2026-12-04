@@ -29,7 +29,11 @@ testpaths = ["tests"]
 addopts = "-p homeassistant"
 
 [dependency-groups]
-dev = ["ruff>=0.8", "mypy>=1.13"]
+dev = [
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "pytest-cov>=7.1.0",
+]
 
 [tool.ruff]
 target-version = "py314"

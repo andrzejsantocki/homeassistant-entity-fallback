@@ -1,0 +1,31 @@
+name: Bug report
+description: A chain did not behave as documented
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Home Assistant version
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Entity Fallback version
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Diagnostics
+      description: >-
+        Settings → Devices & services → Entity Fallback → the chain's menu →
+        Download diagnostics. They hold the chain's settings and each engine's
+        state, and no credentials.
+  - type: textarea
+    attributes:
+      label: Log
+      description: Lines from the Home Assistant log that mention entity_fallback.
+      render: text
