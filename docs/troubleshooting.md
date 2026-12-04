@@ -19,6 +19,8 @@ It shows no sign of life within the timeout. Give it a longer one. See [the conv
 
 ## Repairs
 
+[![Open your repairs.](https://my.home-assistant.io/badges/repairs.svg)](https://my.home-assistant.io/redirect/repairs/)
+
 **An engine no longer exists.**
 The entity was deleted, so it is skipped on every request. Open the chain's settings and remove or replace it. An engine that is only off is not reported here; that is what the problem sensor is for.
 
@@ -30,4 +32,7 @@ Home Assistant changed how its text-to-speech cache works, so the [clean-up](tts
 Open an [issue](https://github.com/miguelangel-nubla/homeassistant-entity-fallback/issues) with:
 
 - The diagnostics of the chain: **Settings → Devices & services → Entity Fallback**, the chain's menu, **Download diagnostics**. They hold the chain's settings and each engine's state, and no credentials.
+
+  [![Open Entity Fallback in your Home Assistant.](https://my.home-assistant.io/badges/integration.svg)](https://my.home-assistant.io/redirect/integration/?domain=entity_fallback)
+
 - The lines of the Home Assistant log that mention `entity_fallback`.

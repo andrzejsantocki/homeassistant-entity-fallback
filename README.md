@@ -14,10 +14,16 @@ Home Assistant has no failover for these engines, and a text-to-speech failure i
 
 ## Quick start
 
-Requires Home Assistant 2026.11 or newer.
+Requires Home Assistant 2026.11 or newer. The buttons open the right page in your own Home Assistant.
 
 1. [Install](docs/installation.md) the integration and restart.
-2. **Settings → Devices & services → Add integration → Entity Fallback**, choose the kind of chain, and pick its engines in order of preference.
+
+   [![Open this repository in the Home Assistant Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=miguelangel-nubla&repository=homeassistant-entity-fallback&category=integration)
+
+2. [Add a chain](docs/configuration.md): choose its kind, and pick its engines in order of preference.
+
+   [![Add a chain: start setting up Entity Fallback.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=entity_fallback)
+
 3. Use the new entity wherever you used the first engine.
 4. Alert on the chain's problem sensor, so that failover does not hide an outage from you. There is an example in [Entities](docs/entities.md).
 

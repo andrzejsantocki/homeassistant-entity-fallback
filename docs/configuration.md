@@ -1,6 +1,12 @@
 # Configuration
 
-A chain is created under **Settings → Devices & services → Add integration → Entity Fallback**. You first choose its kind: text-to-speech, speech-to-text or conversation. Everything except the kind can be changed later with **Configure** on the chain.
+A chain is created under **Settings → Devices & services → Add integration → Entity Fallback**. You first choose its kind: text-to-speech, speech-to-text or conversation.
+
+[![Add a chain: start setting up Entity Fallback.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=entity_fallback)
+
+Everything except the kind can be changed later with **Configure** on the chain.
+
+[![Open Entity Fallback in your Home Assistant.](https://my.home-assistant.io/badges/integration.svg)](https://my.home-assistant.io/redirect/integration/?domain=entity_fallback)
 
 ## The chain
 

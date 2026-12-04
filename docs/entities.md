@@ -25,6 +25,8 @@ data:
 
 In an Assist pipeline, choose the chain as the pipeline's speech-to-text, conversation agent or text-to-speech.
 
+[![Open your voice assistants.](https://my.home-assistant.io/badges/voice_assistants.svg)](https://my.home-assistant.io/redirect/voice_assistants/)
+
 ## Alerting
 
 ```yaml
