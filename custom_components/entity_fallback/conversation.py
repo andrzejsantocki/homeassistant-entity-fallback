@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from dataclasses import replace
 from typing import Any, Literal
 
@@ -25,6 +26,8 @@ from homeassistant.helpers.restore_state import ExtraStoredData
 from homeassistant.util import language as language_util
 
 from .chain import Chain, EngineConfig, describe
+
+_LOGGER = logging.getLogger(__name__)
 
 # How long a timed-out agent gets to stop before the next one is started.
 _CANCEL_GRACE = 1.0
@@ -193,9 +196,10 @@ class FallbackConversation(ConversationEntity):
             return last.result
         if last is not None and last.error is not None:
             raise last.error
-        raise HomeAssistantError(
-            f"No agent of {self.entity_id} answered ({'; '.join(errors)})"
-        )
+        # This sentence is spoken to the user. The reasons are in the log and
+        # on the "served by" sensor.
+        _LOGGER.error("No agent of %s answered: %s", self.entity_id, "; ".join(errors))
+        raise HomeAssistantError("None of the conversation agents answered")
 
     async def _async_try_engine(
         self, engine: EngineConfig, user_input: ConversationInput, chat_log: ChatLog

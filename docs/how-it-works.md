@@ -1,0 +1,41 @@
+# How failover works
+
+These rules hold for every chain. What differs by kind is on its own page: [text-to-speech](tts.md), [speech-to-text](stt.md), [conversation agents](conversation.md).
+
+## A request
+
+1. The request goes straight to the first engine that is not being skipped. Nothing is checked beforehand, so a healthy chain adds no delay.
+2. If that engine fails, the next one is given the same request.
+3. The first engine that answers serves the request.
+4. If none answers, the request fails as it would with a single engine.
+
+An engine fails when:
+
+- its entity does not exist or is unavailable;
+- it raises an error;
+- it returns nothing (no audio, or an error instead of a result);
+- it stays silent longer than the timeout.
+
+A request whose own input breaks off (the language model fails halfway through the text, the microphone disconnects) is not a failure of the engine. The request fails, no engine is blamed, and the others are not tried with the same broken input.
+
+## Timeouts
+
+The timeout is an **idle** timeout, not a limit on the whole request. A language model that is slow to write, or a person who talks for a long time, is not held against the engine. Each kind defines what "silent" means; the defaults are in [Configuration](configuration.md#the-chain).
+
+## Circuit breaker
+
+A failed engine is skipped for the cooldown, so an engine that hangs costs one timeout and not one per request.
+
+- After the cooldown, the next request tries the engine again. If it answers, it is back in use; if not, it is skipped for another cooldown.
+- A skipped engine is still used as a last resort, when every other engine has failed too.
+- Skips are forgotten when Home Assistant restarts or the chain's settings change.
+
+## Knowing that it happened
+
+Failover hides an outage from whoever is listening. So that it does not hide it from you, each chain has a problem sensor and a "served by" sensor: see [Entities](entities.md).
+
+The log gets one warning when an engine starts failing and one line when it works again.
+
+## What it relies on
+
+The chain calls its engines, and cleans the text-to-speech cache, through parts of Home Assistant that are not a public API. A Home Assistant release can break them. The tests in this repository run every week against the newest stable and beta releases to catch that early, and the cache clean-up [reports itself](troubleshooting.md#repairs) instead of failing.

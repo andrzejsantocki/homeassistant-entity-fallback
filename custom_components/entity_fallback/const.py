@@ -35,8 +35,7 @@ class Kind:
     """Default seconds an engine may stay silent once it has its input."""
 
 
-# To support another domain: add its module, an entry here, and its
-# `config.step.<kind>` and `config.step.user.menu_options.<kind>` translations.
+# To support another domain, see docs/development.md.
 # The per-engine form in config_flow.py offers a voice and options for `tts` only.
 KINDS: dict[str, Kind] = {
     # Since the last text the engine was given.
@@ -44,5 +43,6 @@ KINDS: dict[str, Kind] = {
     # Since the end of the audio.
     "stt": Kind(timeout=8.0),
     # Until the agent's first sign of life: a piece of its answer or all of it.
-    "conversation": Kind(timeout=10.0),
+    # Generous, because some agents show nothing until the answer is ready.
+    "conversation": Kind(timeout=30.0),
 }

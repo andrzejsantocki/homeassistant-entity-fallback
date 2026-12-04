@@ -769,6 +769,18 @@ async def test_conversation_all_agents_failing_gives_the_last_error(
     assert _said(result) == "no API"
 
 
+async def test_conversation_silent_agents_give_a_sentence_fit_to_be_spoken(
+    hass: HomeAssistant,
+) -> None:
+    await _setup(
+        hass,
+        "conversation",
+        [FakeAgent("primary", "hang"), FakeAgent("backup", "hang")],
+    )
+
+    assert _said(await _ask(hass, "hola")) == "None of the conversation agents answered"
+
+
 async def test_conversation_continues_with_the_history(hass: HomeAssistant) -> None:
     primary, backup = FakeAgent("primary"), FakeAgent("backup")
     await _setup(hass, "conversation", [primary, backup])

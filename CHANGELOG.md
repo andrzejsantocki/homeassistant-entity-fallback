@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Conversation chains: the default timeout is 30 s instead of 10 s. Tested live, one agent showed no sign of life for over ten seconds while working normally.
+- Conversation chains: when no agent answers, the sentence that is spoken is short and plain; the reasons go to the log.
+- Documentation split into one page per topic under `docs/`.
+
 ## 0.2.0
 
 - **Conversation chains.** Failover between conversation agents. An agent is only replaced while it has called no tool and produced no text, so nothing is done or said twice.
