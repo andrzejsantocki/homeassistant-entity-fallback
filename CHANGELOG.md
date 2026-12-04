@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - **Conversation chains.** Failover between conversation agents. An agent is only replaced while it has called no tool and produced no text, so nothing is done or said twice.
 - **Per-engine forms.** The raw overrides box is gone. Tick "Review each engine's settings" to get one form per engine with its language, voice and timeout, offered from what the engine reports. Existing settings are kept and need no migration.
