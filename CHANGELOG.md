@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
 - Conversation chains: the default timeout is 30 s instead of 10 s. Tested live, one agent showed no sign of life for over ten seconds while working normally.
 - Conversation chains: when no agent answers, the sentence that is spoken is short and plain; the reasons go to the log.
