@@ -5,9 +5,7 @@
 # service.
 rules:
   # Bronze
-  action-setup:
-    status: exempt
-    comment: Registers no actions.
+  action-setup: done
   appropriate-polling:
     status: exempt
     comment: Nothing is polled.
@@ -18,9 +16,7 @@ rules:
   dependency-transparency:
     status: exempt
     comment: No requirements.
-  docs-actions:
-    status: exempt
-    comment: Registers no actions.
+  docs-actions: done
   docs-high-level-description: done
   docs-installation-instructions: done
   docs-removal-instructions: done
@@ -46,9 +42,7 @@ rules:
     comment: Any number of chains may exist, including over the same engines.
 
   # Silver
-  action-exceptions:
-    status: exempt
-    comment: Registers no actions.
+  action-exceptions: done
   config-entry-unloading: done
   docs-configuration-parameters: done
   docs-installation-parameters: done

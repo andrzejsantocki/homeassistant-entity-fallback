@@ -132,5 +132,53 @@
       "title": "La voz de respaldo se queda en la caché",
       "description": "Entity Fallback no ha podido quitar de la caché de texto a voz el audio generado por un motor de respaldo. El respaldo sigue funcionando, pero una frase dicha por un motor de respaldo conserva esa voz mientras siga en la caché, aunque el principal ya haya vuelto.\n\nNormalmente significa que Home Assistant {version} ha cambiado el funcionamiento de la caché. Comprueba si hay una actualización de Entity Fallback o notifícalo."
     }
+  },
+  "services": {
+    "speak": {
+      "name": "Hablar",
+      "description": "Dice un mensaje en reproductores multimedia y falla si no se entregó: si no se generó audio, o si un reproductor no lo descargó.",
+      "fields": {
+        "entity_id": {
+          "name": "Entidad de texto a voz",
+          "description": "El motor que habla. Una cadena o cualquier otra entidad de texto a voz."
+        },
+        "media_player_entity_id": {
+          "name": "Reproductores multimedia",
+          "description": "Los reproductores en los que hablar."
+        },
+        "message": {
+          "name": "Mensaje",
+          "description": "El texto que se dice."
+        },
+        "language": {
+          "name": "Idioma",
+          "description": "El idioma en el que hablar. Vacío para el predeterminado del motor."
+        },
+        "options": {
+          "name": "Opciones",
+          "description": "Opciones para el motor, como una voz."
+        },
+        "cache": {
+          "name": "Caché",
+          "description": "Guardar el audio, para no generar otra vez el mismo mensaje."
+        },
+        "require": {
+          "name": "Entrega exigida",
+          "description": "Si todos los reproductores deben descargar el audio, o basta con uno."
+        },
+        "fetch_timeout": {
+          "name": "Tiempo de descarga",
+          "description": "Segundos que tienen los reproductores para descargar el audio."
+        }
+      }
+    }
+  },
+  "selector": {
+    "require": {
+      "options": {
+        "all": "Todos los reproductores",
+        "any": "Al menos un reproductor"
+      }
+    }
   }
 }

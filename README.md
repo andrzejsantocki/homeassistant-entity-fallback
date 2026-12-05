@@ -10,7 +10,9 @@ You build a **chain**: an ordered list of existing entities, called its engines.
 
 ## Why
 
-Home Assistant has no failover for these engines, and a text-to-speech failure is silent: `tts.speak` returns as soon as the speaker has been handed a URL. If the engine fails when the speaker fetches that URL, nothing plays and no error reaches your script, so `continue_on_error` and similar cannot help.
+Home Assistant has no failover for these engines, and a text-to-speech failure is silent: `tts.speak` returns as soon as the speaker has been handed a URL. If the engine fails after that, nothing plays and no error reaches your script, so `continue_on_error` and similar cannot help.
+
+A chain makes that failure rare. For announcements that must not fail silently at all, the [speak action](docs/speak.md) waits for the audio and for the speakers to fetch it, and raises an error otherwise.
 
 ## Quick start
 
@@ -37,6 +39,7 @@ Requires Home Assistant 2026.11 or newer. The buttons open the right page in you
 | [Text-to-speech](docs/tts.md) | What is specific to speech output. |
 | [Speech-to-text](docs/stt.md) | What is specific to speech input. |
 | [Conversation agents](docs/conversation.md) | What is specific to agents, and when one is not replaced. |
+| [The speak action](docs/speak.md) | `entity_fallback.speak`: an announcement that fails when it was not delivered. |
 | [Entities](docs/entities.md) | The entities of a chain, and how to alert on them. |
 | [Troubleshooting](docs/troubleshooting.md) | Common questions, repairs, and how to report a problem. |
 | [Development](docs/development.md) | Running the checks, and adding a kind of entity. |

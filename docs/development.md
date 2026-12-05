@@ -19,6 +19,7 @@ CI runs the same checks, hassfest and the HACS check on every push. Every week i
 | `chain.py` | What every kind shares: the engine order, the circuit breaker, the replayable input stream, the idle timeout. |
 | `tts.py`, `stt.py`, `conversation.py` | One module per kind: the entity that wraps the engines. |
 | `sensor.py`, `binary_sensor.py` | The "served by" and problem sensors, the same for every kind. |
+| `speak.py`, `media_source.py` | The speak action: waiting for the audio, the per-speaker address and what fetched it. |
 | `config_flow.py` | The chain form and the per-engine form. |
 | `__init__.py` | Set-up, following renamed engines, the repair for a missing engine. |
 | `diagnostics.py` | The diagnostics download. |

@@ -11,20 +11,31 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.start import async_at_started
+from homeassistant.helpers.typing import ConfigType
 
 from .chain import Chain
 from .const import CONF_ENGINES, CONF_KIND, CONF_OVERRIDES, DOMAIN
+from .speak import async_setup_speak
 
 type EntityFallbackConfigEntry = ConfigEntry[Chain]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 _DIAGNOSTICS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 
 
 def _platforms(entry: ConfigEntry) -> list[Platform]:
     return [Platform(entry.data[CONF_KIND]), *_DIAGNOSTICS]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the speak action, which belongs to no chain."""
+    async_setup_speak(hass)
+    return True
 
 
 async def async_setup_entry(

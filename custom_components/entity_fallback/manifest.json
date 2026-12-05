@@ -3,14 +3,18 @@
   "name": "Entity Fallback",
   "after_dependencies": [
     "conversation",
-    "stt",
-    "tts"
+    "stt"
   ],
   "codeowners": [
     "@miguelangel-nubla"
   ],
   "config_flow": true,
-  "dependencies": [],
+  "dependencies": [
+    "http",
+    "media_player",
+    "media_source",
+    "tts"
+  ],
   "documentation": "https://github.com/miguelangel-nubla/homeassistant-entity-fallback",
   "integration_type": "service",
   "iot_class": "calculated",

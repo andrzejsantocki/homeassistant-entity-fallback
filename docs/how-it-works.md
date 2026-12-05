@@ -38,4 +38,4 @@ The log gets one warning when an engine starts failing and one line when it work
 
 ## What it relies on
 
-The chain calls its engines, and cleans the text-to-speech cache, through parts of Home Assistant that are not a public API. A Home Assistant release can break them. The tests in this repository run every week against the newest stable and beta releases to catch that early, and the cache clean-up [reports itself](troubleshooting.md#repairs) instead of failing.
+The chain calls its engines, and cleans the text-to-speech cache, through parts of Home Assistant that are not a public API. A Home Assistant release can break them. The tests in this repository run every week against the newest stable and beta releases to catch that early, and the cache clean-up [reports itself](troubleshooting.md#repairs) instead of failing. The [speak action](speak.md) creates its speech through the text-to-speech manager in the same way.

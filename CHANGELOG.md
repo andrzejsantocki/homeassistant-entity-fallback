@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The speak action.** `entity_fallback.speak` says a message on media players and fails when it was not delivered: when no audio was produced, when a media player refused, or when one never fetched the audio. It returns each media player's outcome and works with any text-to-speech entity. See [The speak action](docs/speak.md).
+
 ## 0.2.1
 
 - Conversation chains: the default timeout is 30 s instead of 10 s. Tested live, one agent showed no sign of life for over ten seconds while working normally.

@@ -132,5 +132,53 @@
       "title": "Fallback speech stays cached",
       "description": "Entity Fallback could not remove audio spoken by a fallback engine from the text-to-speech cache. Failover still works, but a phrase spoken by a fallback keeps that voice while it stays cached, even after the primary is back.\n\nThis usually means Home Assistant {version} changed how the cache works. Check for an update of Entity Fallback, or report it."
     }
+  },
+  "services": {
+    "speak": {
+      "name": "Speak",
+      "description": "Says a message on media players and fails if it was not delivered: if no audio was produced, or if a media player did not fetch it.",
+      "fields": {
+        "entity_id": {
+          "name": "Text-to-speech entity",
+          "description": "The engine that speaks. A chain or any other text-to-speech entity."
+        },
+        "media_player_entity_id": {
+          "name": "Media players",
+          "description": "The media players to speak on."
+        },
+        "message": {
+          "name": "Message",
+          "description": "The text to speak."
+        },
+        "language": {
+          "name": "Language",
+          "description": "The language to speak in. Empty for the engine's default."
+        },
+        "options": {
+          "name": "Options",
+          "description": "Options for the engine, such as a voice."
+        },
+        "cache": {
+          "name": "Cache",
+          "description": "Keep the audio, so that the same message is not made again."
+        },
+        "require": {
+          "name": "Required delivery",
+          "description": "Whether every media player must fetch the audio, or one is enough."
+        },
+        "fetch_timeout": {
+          "name": "Fetch timeout",
+          "description": "Seconds the media players get to fetch the audio."
+        }
+      }
+    }
+  },
+  "selector": {
+    "require": {
+      "options": {
+        "all": "Every media player",
+        "any": "At least one media player"
+      }
+    }
   }
 }
