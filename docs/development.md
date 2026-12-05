@@ -34,7 +34,30 @@ CI runs the same checks, hassfest and the HACS check on every push. Every week i
 
 A test checks that each kind has its module, its flow step and its translations, and another that every translation has the same strings.
 
+## Branches
+
+Work lands on `dev`. `main` is what was last released, plus changes that do not affect the integration.
+
+## Changelog
+
+A change to the integration adds a line under `## Unreleased` at the top of `CHANGELOG.md`, in the same commit. A pull request that changes `custom_components/` without touching the changelog fails its check.
+
 ## Releasing
 
-1. Set `version` in `manifest.json` and move the changelog's entries under that version.
-2. Tag `vX.Y.Z` on `main` and publish a GitHub release from the tag.
+1. Fast-forward `main` to `dev` and push it.
+2. Run the **Release** workflow on `main` with the new version (`gh workflow run release.yml -f version=0.4.0`).
+
+The workflow runs every check, writes the version into `manifest.json`, gives the changelog's `Unreleased` section that version as its heading, commits, tags `vX.Y.Z` and publishes the GitHub release with that section as its notes. It also moves `dev` to the release commit when nothing else has landed there. Tick `dry_run` to see what it would commit without pushing anything.
+
+No version is edited by hand. The release steps are in `.github/scripts/release.py`.
+
+## Where versions live
+
+| Fact | Written in | Kept in step by |
+| :--- | :--- | :--- |
+| The integration's version | `manifest.json`, the changelog heading, the tag | The release workflow |
+| Oldest supported Home Assistant | `hacs.json` | Tests check the README and the installation page against it; CI reads it |
+| Home Assistant the tests run on | `pyproject.toml` and `uv.lock` | Dependabot proposes the bump; a test names the component requirements that must follow |
+| GitHub Actions | Pinned to a commit in the workflows | Dependabot |
+
+Dependabot waits until a release is two weeks old and opens its pull requests against `dev`.

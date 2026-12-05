@@ -1,0 +1,84 @@
+name: Release
+
+# The one way to release. Give it the new version; it runs every check, writes
+# the version into the manifest, gives the changelog's "Unreleased" section
+# that heading, commits, tags and publishes the GitHub release with that
+# section as its notes. Nothing about a version is edited by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The new version, like 0.4.0
+        required: true
+        type: string
+      dry_run:
+        description: Do everything except push, tag and publish
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    uses: ./.github/workflows/validate.yml
+
+  release:
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+      DRY_RUN: ${{ inputs.dry_run }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Releases are made from main
+        if: ${{ !inputs.dry_run && github.ref != 'refs/heads/main' }}
+        run: |
+          echo "::error::Run this on main (it ran on $GITHUB_REF_NAME)."
+          exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: The version is not released yet
+        run: |
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "::error::The tag v$VERSION already exists."
+            exit 1
+          fi
+
+      - name: Write the version into the manifest and the changelog
+        run: python3 .github/scripts/release.py prepare "$VERSION"
+
+      - name: Write the release notes
+        run: |
+          python3 .github/scripts/release.py notes "$VERSION" > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
+
+      # The checks above ran on the commit before this one. hassfest reads the
+      # manifest, so it is run again on what will be tagged.
+      - uses: home-assistant/actions/hassfest@07f46fd2e19967768b5fd3000f91f857452b767c # 2026.11.0
+
+      - name: Commit and tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Release $VERSION"
+          git tag "v$VERSION"
+          git show --stat HEAD
+
+      - name: Push and publish
+        if: ${{ !inputs.dry_run }}
+        run: |
+          git push origin "HEAD:$GITHUB_REF_NAME" "v$VERSION"
+          gh release create "v$VERSION" --verify-tag --title "v$VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md"
+          # Keep dev level with main when nothing else has landed on it.
+          git push origin "HEAD:dev" || echo "::notice::dev has moved on; merge main into it."

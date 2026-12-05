@@ -1,0 +1,36 @@
+# Updates are proposed as pull requests, never merged on their own, and only
+# once a release is two weeks old.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The Home Assistant version the tests run against, and the tools. The
+  # requirements of Home Assistant's components in pyproject.toml follow Home
+  # Assistant's own manifests: a test names the ones to change after a bump.
+  - package-ecosystem: uv
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      home-assistant:
+        patterns: ["homeassistant", "pytest-homeassistant"]
+      tools:
+        patterns: ["ruff", "mypy", "pytest-cov"]
+    ignore:
+      - dependency-name: mutagen
+      - dependency-name: ha-ffmpeg
+      - dependency-name: gazetteer-matcher
+      - dependency-name: hassil
+      - dependency-name: home-assistant-intents

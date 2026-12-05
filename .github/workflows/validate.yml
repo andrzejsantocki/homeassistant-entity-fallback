@@ -4,20 +4,28 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  # The release workflow runs these checks before it releases.
+  workflow_call:
   schedule:
     # Weekly, so a Home Assistant release that breaks the integration is noticed.
     - cron: "0 5 * * 1"
 
+permissions:
+  contents: read
+
+# Actions are pinned to a commit; Dependabot proposes their updates.
 jobs:
   hassfest:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: home-assistant/actions/hassfest@master
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: home-assistant/actions/hassfest@07f46fd2e19967768b5fd3000f91f857452b767c # 2026.11.0
 
   hacs:
     runs-on: ubuntu-latest
     steps:
+      # Not pinned: its tags stopped in 2022 and it runs the image tagged
+      # "main" whatever commit is named here.
       - uses: hacs/action@main
         with:
           category: integration
@@ -25,8 +33,8 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
@@ -35,8 +43,8 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: uv run pytest -q --cov=custom_components/entity_fallback --cov-fail-under=90
 
@@ -56,13 +64,32 @@ jobs:
           - channel: beta
             packages: >-
               --prerelease explicit
-              "pytest-homeassistant>=2026.11.0b0" "homeassistant>=2026.11.0b0"
+              "pytest-homeassistant>=$MINIMUM" "homeassistant>=$MINIMUM"
     name: tests (latest ${{ matrix.channel }})
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: uv venv --python 3.14 .venv-latest
+      # hacs.json holds the oldest supported Home Assistant; its betas count.
+      - run: echo "MINIMUM=$(jq -r .homeassistant hacs.json)b0" >> "$GITHUB_ENV"
       - run: uv pip install --python .venv-latest ${{ matrix.packages }} mutagen ha-ffmpeg gazetteer-matcher hassil home-assistant-intents
       - run: .venv-latest/bin/python -c "import homeassistant.const as c; print('Home Assistant', c.__version__)"
       - run: .venv-latest/bin/python -m pytest -q
+
+  # A change to the integration says so in the changelog.
+  changelog:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed=$(git diff --name-only "$BASE"...HEAD)
+          if grep -q '^custom_components/' <<<"$changed" && ! grep -qx 'CHANGELOG.md' <<<"$changed"; then
+            echo "::error::custom_components/ changed but CHANGELOG.md did not. Add a line under \"## Unreleased\"."
+            exit 1
+          fi
